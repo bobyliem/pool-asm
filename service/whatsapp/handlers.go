@@ -581,6 +581,13 @@ func HandleCommandOmsetPendingCust(db *gorm.DB, custCode string) string {
 		FormatRupiah(totalService), FormatRupiah(totalPart), FormatRupiah(totalBan), FormatRupiah(grandTotal))
 }
 
+type pendingSiteData struct {
+	name       string
+	catOrder   []string
+	categories map[string][]string
+	totalUnits int
+}
+
 // HandleCommandPendingHarian: /pendingharian
 // Menampilkan rekap unit dari data row http://localhost:8080/prj-csv/spk-per-cust yang berwarna kuning (SPK Belum Close)
 func HandleCommandPendingHarian(db *gorm.DB) string {
@@ -610,16 +617,9 @@ func HandleCommandPendingHarian(db *gorm.DB) string {
 		siteSeen[s] = true
 	}
 
-	type siteData struct {
-		name       string
-		catOrder   []string
-		categories map[string][]string
-		totalUnits int
-	}
-
-	siteMap := make(map[string]*siteData)
+	siteMap := make(map[string]*pendingSiteData)
 	for _, s := range siteOrder {
-		siteMap[s] = &siteData{
+		siteMap[s] = &pendingSiteData{
 			name:       s,
 			catOrder:   make([]string, 0),
 			categories: make(map[string][]string),
@@ -644,7 +644,7 @@ func HandleCommandPendingHarian(db *gorm.DB) string {
 		if !siteSeen[siteName] {
 			siteSeen[siteName] = true
 			siteOrder = append(siteOrder, siteName)
-			siteMap[siteName] = &siteData{
+			siteMap[siteName] = &pendingSiteData{
 				name:       siteName,
 				catOrder:   make([]string, 0),
 				categories: make(map[string][]string),
@@ -723,28 +723,190 @@ func HandleCommandPendingHarian(db *gorm.DB) string {
 
 	for i, sName := range siteOrder {
 		sData := siteMap[sName]
-		output.WriteString("====================\n")
-		output.WriteString(fmt.Sprintf("%s : %d UNIT\n", sName, sData.totalUnits))
-		output.WriteString("--------------------")
+		output.WriteString(fmt.Sprintf("*%s: %d UNIT*\n", sName, sData.totalUnits))
 
 		if sData.totalUnits > 0 {
 			for _, cName := range sData.catOrder {
 				units := sData.categories[cName]
-				output.WriteString(fmt.Sprintf("\n%s : %d UNIT\n", cName, len(units)))
+				output.WriteString(fmt.Sprintf("%s: %d UNIT\n", cName, len(units)))
 				for uIdx, u := range units {
 					output.WriteString(fmt.Sprintf("%d. %s \n", uIdx+1, u))
 				}
+				output.WriteString("\n")
 			}
 		} else {
-			output.WriteString("\n")
-		}
-
-		if i < len(siteOrder)-1 {
-			output.WriteString("\n")
+			if i < len(siteOrder)-1 {
+				output.WriteString("\n")
+			}
 		}
 	}
 
-	return output.String()
+	return strings.TrimSpace(output.String())
+}
+
+// HandleCommandPendingHarian2: /pendingharian2
+// Menampilkan rekap unit pending dengan format sama persis seperti /pendingharian,
+// tetapi datanya diambil dari query union imp_service_order dan imp_visitor.
+func HandleCommandPendingHarian2(db *gorm.DB) string {
+	query := `
+		SELECT *
+		FROM(
+			SELECT site, a.plate_number AS nopol, a.category AS purpose
+			FROM imp_service_order a
+			WHERE LENGTH(IFNULL(a.completed_at,''))=0
+			GROUP BY site, a.plate_number, a.category, a.visitor_id
+
+			UNION
+
+			SELECT sitename AS site, nopol, purpose
+			FROM imp_visitor
+			WHERE LENGTH(IFNULL(exitdate,'')) = 0
+				AND purpose <> 'Standby'
+				AND purpose <> 'Tunggu DO'
+			GROUP BY sitename, nopol, purpose
+		)AS dt
+		GROUP BY site, purpose, nopol
+		ORDER BY site, purpose, nopol
+	`
+
+	type rowItem struct {
+		Site    string `gorm:"column:site"`
+		Nopol   string `gorm:"column:nopol"`
+		Purpose string `gorm:"column:purpose"`
+	}
+
+	var rows []rowItem
+	if err := db.Raw(query).Scan(&rows).Error; err != nil {
+		return "❌ Gagal mengambil data pending harian 2: " + err.Error()
+	}
+
+	// 1. Dapatkan update time terakhir dari log_imp (atau current time)
+	var lastUpdate string
+	_ = db.Raw("SELECT DATE_FORMAT(MAX(finished), '%d-%b-%y %H:%i') FROM log_imp").Scan(&lastUpdate)
+	if lastUpdate == "" {
+		lastUpdate = time.Now().Format("02-Jan-06 15:04")
+	}
+
+	// 4 Area Standar
+	standardSites := []string{"CICANGKAL", "CICANGKAL (SAR)", "CILEGON", "LAMPUNG"}
+
+	siteOrder := make([]string, 0)
+	siteSeen := make(map[string]bool)
+
+	for _, s := range standardSites {
+		siteOrder = append(siteOrder, s)
+		siteSeen[s] = true
+	}
+
+	siteMap := make(map[string]*pendingSiteData)
+	for _, s := range siteOrder {
+		siteMap[s] = &pendingSiteData{
+			name:       s,
+			catOrder:   make([]string, 0),
+			categories: make(map[string][]string),
+			totalUnits: 0,
+		}
+	}
+
+	grandTotal := 0
+
+	for _, item := range rows {
+		siteName := strings.ToUpper(strings.TrimSpace(item.Site))
+		if siteName == "" {
+			siteName = "LAIN-LAIN"
+		}
+
+		if !siteSeen[siteName] {
+			siteSeen[siteName] = true
+			siteOrder = append(siteOrder, siteName)
+			siteMap[siteName] = &pendingSiteData{
+				name:       siteName,
+				catOrder:   make([]string, 0),
+				categories: make(map[string][]string),
+				totalUnits: 0,
+			}
+		}
+
+		catName := strings.ToUpper(strings.TrimSpace(item.Purpose))
+		if catName == "" {
+			catName = "OTHERS"
+		}
+
+		sData := siteMap[siteName]
+		if _, exists := sData.categories[catName]; !exists {
+			sData.catOrder = append(sData.catOrder, catName)
+			sData.categories[catName] = make([]string, 0)
+		}
+
+		unitName := strings.TrimSpace(item.Nopol)
+		if unitName == "" {
+			unitName = "-"
+		}
+		if strings.HasPrefix(strings.ToUpper(unitName), "KABIN LOHAN") {
+			unitName = "KABIN LOHAN"
+		}
+
+		isPending := strings.Contains(siteName, "SAR")
+		if isPending {
+			unitName += " (PENDING)"
+		}
+
+		sData.categories[catName] = append(sData.categories[catName], unitName)
+		sData.totalUnits++
+		grandTotal++
+	}
+
+	// Prioritas urutan kategori agar konsisten (Perbaikan, Asuransi, Ban, Storing, Others)
+	catPriority := map[string]int{
+		"PERBAIKAN": 1,
+		"ASURANSI":  2,
+		"BAN":       3,
+		"STORING":   4,
+		"OTHERS":    5,
+	}
+
+	for _, sData := range siteMap {
+		sort.SliceStable(sData.catOrder, func(i, j int) bool {
+			p1 := 99
+			p2 := 99
+			if p, ok := catPriority[sData.catOrder[i]]; ok {
+				p1 = p
+			}
+			if p, ok := catPriority[sData.catOrder[j]]; ok {
+				p2 = p
+			}
+			if p1 != p2 {
+				return p1 < p2
+			}
+			return sData.catOrder[i] < sData.catOrder[j]
+		})
+	}
+
+	var output strings.Builder
+	output.WriteString(fmt.Sprintf("SPK BELUM CLOSE (%d UNIT)\n", grandTotal))
+	output.WriteString(fmt.Sprintf("Update: %s\n\n", lastUpdate))
+
+	for i, sName := range siteOrder {
+		sData := siteMap[sName]
+		output.WriteString(fmt.Sprintf("*%s: %d UNIT*\n", sName, sData.totalUnits))
+
+		if sData.totalUnits > 0 {
+			for _, cName := range sData.catOrder {
+				units := sData.categories[cName]
+				output.WriteString(fmt.Sprintf("%s: %d UNIT\n", cName, len(units)))
+				for uIdx, u := range units {
+					output.WriteString(fmt.Sprintf("%d. %s \n", uIdx+1, u))
+				}
+				output.WriteString("\n")
+			}
+		} else {
+			if i < len(siteOrder)-1 {
+				output.WriteString("\n")
+			}
+		}
+	}
+
+	return strings.TrimSpace(output.String())
 }
 
 // HandleCommandInfoLelang: /infolelang [nopol]
@@ -951,8 +1113,8 @@ Berikut perintah yang tersedia:
 7. */updatelelang [nopol]*
    Memperbarui catatan/note progres unit lelang.
 
-8. */pendingharian*
-   Mengecek daftar unit dengan SPK masih Open (belum close) hari ini per Area & Kategori.
+8. */pendingharian* atau */pendingharian2*
+   Mengecek daftar unit dengan SPK masih Open (belum close) per Area & Kategori.
 
 9. */registrasi*
    Mendaftar untuk aktivasi penggunaan bot WA AutoResponse.
