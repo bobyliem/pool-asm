@@ -762,6 +762,22 @@ func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, stri
 
 			// 2. Render Template
 			msg := templateContent
+			// Dynamic placeholder resolver for solar reports
+			if strings.Contains(msg, "{{status_solar_pagi}}") {
+				msg = strings.ReplaceAll(msg, "{{status_solar_pagi}}", s.buildSolarStatusReport("pagi"))
+			}
+			if strings.Contains(msg, "{{status_solar_sore}}") {
+				msg = strings.ReplaceAll(msg, "{{status_solar_sore}}", s.buildSolarStatusReport("sore"))
+			}
+			if strings.Contains(msg, "{{status_laporan_solar}}") || strings.Contains(msg, "{{laporan_unit}}") {
+				mode := "pagi"
+				if scheduledFor.Hour() >= 15 || (sched.Template != nil && strings.Contains(strings.ToLower(sched.Template.Kode), "sore")) {
+					mode = "sore"
+				}
+				reportText := s.buildSolarStatusReport(mode)
+				msg = strings.ReplaceAll(msg, "{{status_laporan_solar}}", reportText)
+				msg = strings.ReplaceAll(msg, "{{laporan_unit}}", reportText)
+			}
 			msg = strings.ReplaceAll(msg, "{{name}}", recip.RecipientName)
 			msg = strings.ReplaceAll(msg, "{{nama}}", recip.RecipientName)
 			msg = strings.ReplaceAll(msg, "{{target}}", recip.ChatID)
@@ -840,4 +856,66 @@ func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, stri
 
 	summaryMsg := fmt.Sprintf("Selesai memproses %d jadwal. Terkirim: %d, Gagal: %d", len(schedules), totalSent, totalFailed)
 	return totalFailed == 0, totalSent, summaryMsg
+}
+
+
+// buildSolarStatusReport menghasilkan format rekap status solar per area berdasarkan query pagi/sore
+func (s *cronService) buildSolarStatusReport(mode string) string {
+	header := "*LAPORAN PAGI*\n\n"
+	query := `
+		SELECT u.area, u.unit, CASE WHEN dt.unit IS NULL THEN '❌' ELSE '✅' END AS icon
+		FROM dt_solar_unit u
+		LEFT JOIN(SELECT unit FROM dt_solar_autowa WHERE DATE(in_wa) = CURDATE() AND HOUR(in_wa) < 12 GROUP BY unit)AS dt ON u.unit = dt.unit
+		WHERE u.aktif = 1 AND u.tangki = 'No'
+		ORDER BY u.area, u.unit
+	`
+	if mode == "sore" {
+		header = "*LAPORAN SORE*\n\n"
+		query = `
+			SELECT u.area, u.unit, CASE WHEN dt.unit IS NULL THEN '❌' ELSE '✅' END AS icon
+			FROM dt_solar_unit u
+			LEFT JOIN(SELECT unit FROM dt_solar_autowa WHERE DATE(in_wa) = CURDATE() AND HOUR(in_wa) BETWEEN 16 AND 18 GROUP BY unit)AS dt ON u.unit = dt.unit
+			WHERE u.aktif = 1 AND u.tangki = 'No'
+			ORDER BY u.area, u.unit
+		`
+	}
+
+	var rows []struct {
+		Area string
+		Unit string
+		Icon string
+	}
+	if err := s.db.Raw(query).Scan(&rows).Error; err != nil {
+		log.Printf("[CronService] Gagal query buildSolarStatusReport(%s): %v", mode, err)
+		return ""
+	}
+
+	type AreaGroup struct {
+		Area  string
+		Lines []string
+	}
+	var groups []AreaGroup
+	groupMap := make(map[string]int)
+
+	for _, r := range rows {
+		areaName := strings.TrimSpace(r.Area)
+		if areaName == "" {
+			areaName = "LAINNYA"
+		}
+		idx, exists := groupMap[areaName]
+		if !exists {
+			idx = len(groups)
+			groupMap[areaName] = idx
+			groups = append(groups, AreaGroup{Area: areaName})
+		}
+		groups[idx].Lines = append(groups[idx].Lines, fmt.Sprintf("%s %s", r.Unit, r.Icon))
+	}
+
+	var sections []string
+	for _, g := range groups {
+		section := fmt.Sprintf("STATUS LAPORAN Unit %s:\n==========\n%s", strings.ToUpper(g.Area), strings.Join(g.Lines, "\n"))
+		sections = append(sections, section)
+	}
+
+	return header + strings.Join(sections, "\n----------\n")
 }
