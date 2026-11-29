@@ -50,6 +50,15 @@ type ParseResult struct {
 	Errors  []string
 }
 
+// AllNotes collects all validation notes from all parsed reports
+func (pr ParseResult) AllNotes() []string {
+	var notes []string
+	for _, r := range pr.Reports {
+		notes = append(notes, r.Notes...)
+	}
+	return notes
+}
+
 // ==================== MAIN PARSER ====================
 
 // ParseSolarWA is the main entry point: takes raw WA text and returns parsed reports
@@ -867,23 +876,40 @@ func guessJam(tgl time.Time, waTimestamp *time.Time) int {
 func FormatParseResult(result ParseResult, insertCount int, insertErrors []string) string {
 	var sb strings.Builder
 
-	if len(result.Reports) == 0 && len(result.Errors) > 0 {
+	// Jika ada catatan anomali / notes validasi: GAGAL PARSE dan jabarkan notes (tulisan miring)
+	allNotes := result.AllNotes()
+	if len(allNotes) > 0 {
 		sb.WriteString("❌ *GAGAL PARSE LAPORAN SOLAR*\n")
-		for _, e := range result.Errors {
-			sb.WriteString(fmt.Sprintf("• %s\n", e))
+		sb.WriteString("==============================\n")
+		for _, note := range allNotes {
+			sb.WriteString(fmt.Sprintf("_%s_\n", note))
 		}
 		return sb.String()
 	}
 
-	sb.WriteString(fmt.Sprintf("📋 *LAPORAN SOLAR - %d DATA TERPARSE*\n", len(result.Reports)))
+	if len(result.Reports) == 0 && len(result.Errors) > 0 {
+		sb.WriteString("❌ *GAGAL PARSE LAPORAN SOLAR*\n")
+		sb.WriteString("==============================\n")
+		for _, e := range result.Errors {
+			sb.WriteString(fmt.Sprintf("_• %s_\n", e))
+		}
+		return sb.String()
+	}
+
+	if len(result.Reports) == 1 {
+		sb.WriteString("📋 *LAPORAN SOLAR TERPARSE*\n")
+	} else {
+		sb.WriteString(fmt.Sprintf("📋 *LAPORAN SOLAR - %d DATA TERPARSE*\n", len(result.Reports)))
+	}
 	sb.WriteString("==============================\n")
 
-	for i, r := range result.Reports {
+	for _, r := range result.Reports {
 		jenis := "⛽ ISI"
 		if r.JenisDt == "trigger" {
 			jenis = "📏 TRIGGER"
 		}
-		sb.WriteString(fmt.Sprintf("%d. %s | *%s*\n", i+1, jenis, r.Unit))
+		// Tanpa nomor urut karena rata-rata mengirim 1 data saja
+		sb.WriteString(fmt.Sprintf("%s | *%s*\n", jenis, r.Unit))
 		sb.WriteString(fmt.Sprintf("   Tgl: %s | HM: %.1f\n", r.Tanggal.Format("02/01/2006"), r.Hm))
 
 		if r.JenisDt == "isi" {
@@ -894,10 +920,6 @@ func FormatParseResult(result ParseResult, insertCount int, insertErrors []strin
 			}
 		} else {
 			sb.WriteString(fmt.Sprintf("   Saldo: %s (%.1f L)\n", r.IAwal, r.Awal))
-		}
-
-		for _, note := range r.Notes {
-			sb.WriteString(fmt.Sprintf("   ⚠️ *Note*: %s\n", note))
 		}
 		sb.WriteString("------------------------------\n")
 	}
@@ -1023,6 +1045,11 @@ func (b *WhatsAppBot) handleSolarReport(chatJID types.JID, body, senderPhone str
 
 	for _, r := range result.Reports {
 		fmt.Printf("[Solar Report] Unit: %s | HM: %.1f | Colokan: %s | Notes: %v\n", r.Unit, r.Hm, r.IAwal, r.Notes)
+	}
+
+	// Jangan simpan ke database jika ada notes validasi anomali!
+	if len(result.AllNotes()) > 0 {
+		return FormatParseResult(result, 0, nil)
 	}
 
 	// Save to database

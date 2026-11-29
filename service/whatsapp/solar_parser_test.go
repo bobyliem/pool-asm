@@ -469,9 +469,12 @@ func TestValidationNotes(t *testing.T) {
 	}
 
 	// 4. Verifikasi Tampilan Output FormatParseResult
-	formatted := whatsapp.FormatParseResult(res3, 1, nil)
-	t.Logf("\n=== CONTOH TAMPILAN BALASAN BOT DI WHATSAPP ===\n%s", formatted)
-	if !strings.Contains(formatted, "⚠️ *Note*:") {
-		t.Errorf("FormatParseResult tidak memuat label Note!")
+	formatted := whatsapp.FormatParseResult(res3, 0, nil)
+	t.Logf("\n=== CONTOH TAMPILAN BALASAN BOT DI WHATSAPP (GAGAL PARSE) ===\n%s", formatted)
+	if !strings.Contains(formatted, "GAGAL PARSE LAPORAN SOLAR") {
+		t.Errorf("FormatParseResult tidak memuat GAGAL PARSE LAPORAN SOLAR!")
+	}
+	if !strings.Contains(formatted, "_Unit SK330-8 02, terindikasi susut solar") {
+		t.Errorf("FormatParseResult tidak memuat catatan miring!")
 	}
 }
