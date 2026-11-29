@@ -634,6 +634,7 @@
 
       // 2. KASUS TAB TANGKI SPESIFIK DIPILIH (TANGKI-CCK atau TANGKI-PION)
       relatedUnits = relatedUnits || [];
+      const isCCK = (selectedTangki === 'TANGKI-CCK');
 
       // Render Dynamic 2-Row Header persis seperti gambar request user
       let headHtml = `
@@ -647,11 +648,21 @@
           <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-blue-100/70 text-blue-900 font-black tracking-wide">
             Total Unit Terkait
           </th>
-          ${relatedUnits.map(u => `
-            <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
-              ${u}
-            </th>
-          `).join('')}
+          ${relatedUnits.map(u => {
+            let h = `
+              <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
+                ${u}
+              </th>
+            `;
+            if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+              h += `
+                <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-indigo-100/80 text-indigo-900 font-black whitespace-nowrap tracking-wide">
+                  TOTAL UNIT Non Tangki
+                </th>
+              `;
+            }
+            return h;
+          }).join('')}
         </tr>
 
         <!-- Baris Header 2 (Sub-Kolom: SaldoAwal, In, Out, SaldoAkhir, Total Isi, Total Pakai, Isi, Pakai) -->
@@ -667,17 +678,27 @@
           <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-50/40 whitespace-nowrap w-20">Total Pakai</th>
 
           <!-- Per Unit Terkait -->
-          ${relatedUnits.map(u => `
-            <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-700 whitespace-nowrap w-16">Isi</th>
-            <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-700 whitespace-nowrap w-16">Pakai</th>
-          `).join('')}
+          ${relatedUnits.map(u => {
+            let sub = `
+              <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-700 whitespace-nowrap w-16">Isi</th>
+              <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-700 whitespace-nowrap w-16">Pakai</th>
+            `;
+            if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+              sub += `
+                <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-50/50 whitespace-nowrap w-20">Total Isi</th>
+                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-50/50 whitespace-nowrap w-20">Total Pakai</th>
+              `;
+            }
+            return sub;
+          }).join('')}
         </tr>
       `;
       thead.innerHTML = headHtml;
 
       // Render Body Rows
       if (!items || items.length === 0) {
-        const totalCol = 8 + (relatedUnits.length * 2);
+        const extraCol = (isCCK && relatedUnits.some(u => u.toUpperCase() === 'TANGKI-PION')) ? 2 : 0;
+        const totalCol = 8 + (relatedUnits.length * 2) + extraCol;
         tbody.innerHTML = `
           <tr>
             <td colspan="${totalCol}" class="py-8 text-center text-slate-400 font-medium">
@@ -694,6 +715,8 @@
       let sumOut = 0;
       let sumTotalIsi = 0;
       let sumTotalPakai = 0;
+      let sumNonTangkiIsi = 0;
+      let sumNonTangkiPakai = 0;
       const unitSums = {};
       relatedUnits.forEach(u => {
         unitSums[u] = { isi: 0, pakai: 0 };
@@ -705,6 +728,22 @@
         sumOut += (row.pakai || 0);
         sumTotalIsi += (row.total_isi_unit || 0);
         sumTotalPakai += (row.total_pakai_unit || 0);
+
+        let nonTangkiIsi = row.total_isi_non_tangki;
+        let nonTangkiPakai = row.total_pakai_non_tangki;
+        if (nonTangkiIsi === undefined || nonTangkiPakai === undefined) {
+          nonTangkiIsi = 0;
+          nonTangkiPakai = 0;
+          relatedUnits.forEach(u => {
+            if (u.toUpperCase() !== 'TANGKI-PION') {
+              const v = row.units_detail?.[u] || { isi: 0, pakai: 0 };
+              nonTangkiIsi += (v.isi || 0);
+              nonTangkiPakai += (v.pakai || 0);
+            }
+          });
+        }
+        sumNonTangkiIsi += nonTangkiIsi;
+        sumNonTangkiPakai += nonTangkiPakai;
 
         const outVal = Math.round((row.pakai || 0) * 10) / 10;
         const totIsiVal = Math.round((row.total_isi_unit || 0) * 10) / 10;
@@ -741,10 +780,24 @@
               const pakaiText = val.pakai > 0 ? formatNum(val.pakai, 1) : '-';
               const isiClass = val.isi > 0 ? 'font-bold text-emerald-700 bg-emerald-50/20' : 'text-slate-300';
               const pakaiClass = val.pakai > 0 ? 'font-bold text-rose-700 bg-rose-50/20' : 'text-slate-300';
-              return `
+              
+              let cell = `
                 <td class="py-0.5 px-2 text-right border-r border-slate-100 ${isiClass}">${isiText}</td>
                 <td class="py-0.5 px-2 text-right border-r border-slate-300 ${pakaiClass}">${pakaiText}</td>
               `;
+
+              if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+                const ntIsiText = nonTangkiIsi > 0 ? formatNum(nonTangkiIsi, 1) : '-';
+                const ntPakaiText = nonTangkiPakai > 0 ? formatNum(nonTangkiPakai, 1) : '-';
+                const ntIsiClass = nonTangkiIsi > 0 ? 'font-bold text-emerald-800 bg-indigo-50/60' : 'text-slate-300 bg-indigo-50/30';
+                const ntPakaiClass = nonTangkiPakai > 0 ? 'font-bold text-rose-800 bg-indigo-50/60' : 'text-slate-300 bg-indigo-50/30';
+
+                cell += `
+                  <td class="py-0.5 px-2 text-right border-r border-slate-100 ${ntIsiClass} font-mono">${ntIsiText}</td>
+                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${ntPakaiClass} font-mono">${ntPakaiText}</td>
+                `;
+              }
+              return cell;
             }).join('')}
           </tr>
         `;
@@ -770,10 +823,19 @@
             <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-100/40 font-mono">-</td>
             <td class="py-1 px-2 text-right border-r border-slate-200 ${sumTotalIsiClass}" ${sumTotalIsiTitle}>${formatNum(sumTotalIsi, 1)}</td>
             <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/60 font-mono">${formatNum(sumTotalPakai, 1)}</td>
-            ${relatedUnits.map(u => `
-              <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
-              <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
-            `).join('')}
+            ${relatedUnits.map(u => {
+              let fCell = `
+                <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
+                <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
+              `;
+              if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+                fCell += `
+                  <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiIsi, 1)}</td>
+                  <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiPakai, 1)}</td>
+                `;
+              }
+              return fCell;
+            }).join('')}
           </tr>
         `;
       }
@@ -884,12 +946,16 @@
       // Sheet 2: Mutasi Harian & Unit Terkait (Ledger)
       if (cachedData.items && cachedData.items.length > 0 && selectedTangki) {
         const relUnits = cachedData.related_units || [];
+        const isCCK = (selectedTangki === 'TANGKI-CCK');
         const headerRow = [
           'Tanggal', 'Tangki', 'SaldoAwal (L)', 'IN (L)', 'OUT (L)', 'SaldoAkhir (L)',
           'Total Isi Unit (L)', 'Total Pakai Unit (L)'
         ];
         relUnits.forEach(u => {
           headerRow.push(`${u} (Isi)`, `${u} (Pakai)`);
+          if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+            headerRow.push('TOTAL UNIT Non Tangki (Isi)', 'TOTAL UNIT Non Tangki (Pakai)');
+          }
         });
 
         const wsLedgerData = [
@@ -907,6 +973,22 @@
           relUnits.forEach(u => {
             const val = i.units_detail?.[u] || { isi: 0, pakai: 0 };
             rowData.push(val.isi || 0, val.pakai || 0);
+            if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+              let ntIsi = i.total_isi_non_tangki;
+              let ntPakai = i.total_pakai_non_tangki;
+              if (ntIsi === undefined || ntPakai === undefined) {
+                ntIsi = 0;
+                ntPakai = 0;
+                relUnits.forEach(ou => {
+                  if (ou.toUpperCase() !== 'TANGKI-PION') {
+                    const ov = i.units_detail?.[ou] || { isi: 0, pakai: 0 };
+                    ntIsi += (ov.isi || 0);
+                    ntPakai += (ov.pakai || 0);
+                  }
+                });
+              }
+              rowData.push(ntIsi || 0, ntPakai || 0);
+            }
           });
           wsLedgerData.push(rowData);
         });

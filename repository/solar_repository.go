@@ -1064,6 +1064,8 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		for i := range items {
 			var totIsi float64
 			var totPakai float64
+			var totIsiNonTangki float64
+			var totPakaiNonTangki float64
 			detail := make(map[string]models.UnitIsiPakai)
 
 			for _, ru := range relatedUnits {
@@ -1074,10 +1076,17 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 				detail[ru] = val
 				totIsi += val.Isi
 				totPakai += val.Pakai
+
+				if !strings.EqualFold(ru, "TANGKI-PION") {
+					totIsiNonTangki += val.Isi
+					totPakaiNonTangki += val.Pakai
+				}
 			}
 
 			items[i].TotalIsiUnit = math.Round(totIsi*10) / 10
 			items[i].TotalPakaiUnit = math.Round(totPakai*10) / 10
+			items[i].TotalIsiNonTangki = math.Round(totIsiNonTangki*10) / 10
+			items[i].TotalPakaiNonTangki = math.Round(totPakaiNonTangki*10) / 10
 			items[i].UnitsDetail = detail
 		}
 	}
@@ -1160,6 +1169,32 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 				items[i].Status = "INACTIVE"
 			} else if items[i].Tangki == "Yes" {
 				items[i].Status = "TANGKI INDUK"
+
+				// Sisa stok tangki per tanggal yang dipilih, bisa cek ke dt_solar_summary.
+				// Kalo ga ada, ambil data row terakhir: select * from dt_solar_summary where tgl <= [tanggal_input] order by id desc limit 0,1
+				var stockSummary float64
+				errStock := r.db.Raw(`
+					SELECT saldoakhir
+					FROM dt_solar_summary
+					WHERE unit = ? AND tgl = ?
+					ORDER BY id DESC
+					LIMIT 1
+				`, items[i].Unit, cleanTgl).Row().Scan(&stockSummary)
+
+				if errStock == nil {
+					items[i].SisaSolar = math.Round(stockSummary*100) / 100
+				} else {
+					errFallback := r.db.Raw(`
+						SELECT saldoakhir
+						FROM dt_solar_summary
+						WHERE unit = ? AND tgl <= ?
+						ORDER BY id DESC
+						LIMIT 1
+					`, items[i].Unit, cleanTgl).Row().Scan(&stockSummary)
+					if errFallback == nil {
+						items[i].SisaSolar = math.Round(stockSummary*100) / 100
+					}
+				}
 
 				// Hitung rata-rata pengeluaran solar harian (AVG L/Hari) & Ketahanan Stok (Hari)
 				var totalPakai float64
@@ -1283,6 +1318,32 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 				items[i].Status = "INACTIVE"
 			} else if items[i].Tangki == "Yes" {
 				items[i].Status = "TANGKI INDUK"
+
+				// Sisa stok tangki per hari ini / terakhir di dt_solar_summary
+				todayStr := time.Now().Format("2006-01-02")
+				var stockSummary float64
+				errStock := r.db.Raw(`
+					SELECT saldoakhir
+					FROM dt_solar_summary
+					WHERE unit = ? AND tgl = ?
+					ORDER BY id DESC
+					LIMIT 1
+				`, items[i].Unit, todayStr).Row().Scan(&stockSummary)
+
+				if errStock == nil {
+					items[i].SisaSolar = math.Round(stockSummary*100) / 100
+				} else {
+					errFallback := r.db.Raw(`
+						SELECT saldoakhir
+						FROM dt_solar_summary
+						WHERE unit = ? AND tgl <= ?
+						ORDER BY id DESC
+						LIMIT 1
+					`, items[i].Unit, todayStr).Row().Scan(&stockSummary)
+					if errFallback == nil {
+						items[i].SisaSolar = math.Round(stockSummary*100) / 100
+					}
+				}
 
 				// Hitung rata-rata pengeluaran solar harian (AVG L/Hari) & Ketahanan Stok (Hari)
 				var totalPakai float64
