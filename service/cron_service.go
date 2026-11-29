@@ -722,7 +722,7 @@ func (s *cronService) GetLogs(tglAwal, tglAkhir string, limit int) ([]models.Sch
 func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, string) {
 	var schedules []models.WaSchedule
 	err := s.db.Preload("Template").
-		Where("status = ? AND is_running = 0 AND next_run_at <= ?", "active", now).
+		Where("is_active = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?", now).
 		Find(&schedules).Error
 	if err != nil {
 		return false, 0, fmt.Sprintf("Gagal query wa_schedules: %v", err)
@@ -736,36 +736,44 @@ func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, stri
 	totalFailed := 0
 
 	for _, sched := range schedules {
-		// Concurrency protection: kunci schedule
-		s.db.Model(&models.WaSchedule{}).Where("id = ?", sched.ID).Update("is_running", 1)
-
 		var recipients []models.WaScheduleRecipient
 		if err := s.db.Where("schedule_id = ? AND is_active = 1", sched.ID).Find(&recipients).Error; err != nil {
 			log.Printf("[CronService] Gagal query recipients untuk schedule %d: %v", sched.ID, err)
-			s.db.Model(&models.WaSchedule{}).Where("id = ?", sched.ID).Update("is_running", 0)
 			continue
 		}
 
 		templateContent := ""
 		if sched.Template != nil {
-			templateContent = sched.Template.Content
+			templateContent = sched.Template.MessageBody
 		}
 
+		scheduledFor := *sched.NextRunAt
+
 		for _, recip := range recipients {
-			// Idempotency Key unik per jadwal, recipient, dan slot tanggal-jam target
-			idempotencyKey := fmt.Sprintf("sched_%d_rec_%d_%s", sched.ID, recip.ID, sched.NextRunAt.Format("20060102_1504"))
+			// 1. Idempotency Guard: Cek apakah kombinasi (schedule_id, recipient_id, scheduled_for) sudah ada di wa_dispatch_logs
+			var existCount int64
+			s.db.Model(&models.WaDispatchLog{}).
+				Where("schedule_id = ? AND recipient_id = ? AND scheduled_for = ?", sched.ID, recip.ID, scheduledFor).
+				Count(&existCount)
+			if existCount > 0 {
+				log.Printf("[CronService] Skip reminder (sudah pernah dikirim untuk slot %s): Sched=%d Recip=%d", scheduledFor.Format("2006-01-02 15:04:05"), sched.ID, recip.ID)
+				continue
+			}
 
-			// Render template
+			// 2. Render Template
 			msg := templateContent
-			msg = strings.ReplaceAll(msg, "{{name}}", recip.Name)
-			msg = strings.ReplaceAll(msg, "{{target}}", recip.Target)
-			msg = strings.ReplaceAll(msg, "{{time}}", sched.NextRunAt.Format("15:04"))
-			msg = strings.ReplaceAll(msg, "{{date}}", sched.NextRunAt.Format("02/01/2006"))
+			msg = strings.ReplaceAll(msg, "{{name}}", recip.RecipientName)
+			msg = strings.ReplaceAll(msg, "{{nama}}", recip.RecipientName)
+			msg = strings.ReplaceAll(msg, "{{target}}", recip.ChatID)
+			msg = strings.ReplaceAll(msg, "{{time}}", scheduledFor.Format("15:04"))
+			msg = strings.ReplaceAll(msg, "{{jam}}", scheduledFor.Format("15:04"))
+			msg = strings.ReplaceAll(msg, "{{date}}", scheduledFor.Format("02/01/2006"))
+			msg = strings.ReplaceAll(msg, "{{tanggal}}", scheduledFor.Format("02/01/2006"))
 
-			// Replace custom params jika ada JSON
-			if recip.CustomParams != nil && *recip.CustomParams != "" {
+			// Replace params dari payload_json jika ada
+			if recip.PayloadJSON != nil && *recip.PayloadJSON != "" {
 				var params map[string]interface{}
-				if err := json.Unmarshal([]byte(*recip.CustomParams), &params); err == nil {
+				if err := json.Unmarshal([]byte(*recip.PayloadJSON), &params); err == nil {
 					for k, v := range params {
 						placeholder := fmt.Sprintf("{{%s}}", k)
 						msg = strings.ReplaceAll(msg, placeholder, fmt.Sprintf("%v", v))
@@ -773,65 +781,57 @@ func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, stri
 				}
 			}
 
-			// Simpan awal ke wa_dispatch_logs dengan status 'pending'
-			dispatchLog := models.WaDispatchLog{
-				IdempotencyKey:  idempotencyKey,
-				ScheduleID:      sched.ID,
-				RecipientID:     recip.ID,
-				Target:          recip.Target,
-				RenderedMessage: msg,
-				Status:          "pending",
-			}
-
-			// Jika insert gagal (misal duplikat unique key), lewati (idempotent guard)
-			if err := s.db.Create(&dispatchLog).Error; err != nil {
-				log.Printf("[CronService] Skip dispatch (idempotency key %s sudah ada): %v", idempotencyKey, err)
-				continue
-			}
-
-			// Kirim pesan WhatsApp menggunakan bot bawaan
-			sendErr := s.waNotifier.SendMessage(recip.Target, msg)
+			// 3. Kirim pesan WhatsApp
+			sendErr := s.waNotifier.SendMessage(recip.ChatID, msg)
 			dispatchedAt := time.Now().In(s.wibLoc)
+
+			logEntry := models.WaDispatchLog{
+				ScheduleID:   sched.ID,
+				RecipientID:  recip.ID,
+				ScheduledFor: scheduledFor,
+				SentAt:       &dispatchedAt,
+			}
 
 			if sendErr != nil {
 				totalFailed++
 				errStr := sendErr.Error()
-				s.db.Model(&models.WaDispatchLog{}).Where("id = ?", dispatchLog.ID).Updates(map[string]interface{}{
-					"status":        "failed",
-					"error_message": &errStr,
-					"retry_count":   gorm.Expr("retry_count + 1"),
-				})
-				log.Printf("[CronService] Gagal kirim reminder WA ke %s: %v", recip.Target, sendErr)
+				logEntry.Statuss = "FAILED"
+				logEntry.ResponseMeta = &errStr
+				log.Printf("[CronService] Gagal kirim reminder WA ke %s: %v", recip.ChatID, sendErr)
 			} else {
 				totalSent++
-				s.db.Model(&models.WaDispatchLog{}).Where("id = ?", dispatchLog.ID).Updates(map[string]interface{}{
-					"status":        "sent",
-					"dispatched_at": &dispatchedAt,
-				})
-				log.Printf("[CronService] Berhasil kirim reminder WA ke %s (%s)", recip.Name, recip.Target)
+				logEntry.Statuss = "SENT"
+				successStr := "OK"
+				logEntry.ResponseMeta = &successStr
+				log.Printf("[CronService] Berhasil kirim reminder WA ke %s (%s)", recip.RecipientName, recip.ChatID)
 			}
 
-			time.Sleep(500 * time.Millisecond) // Jeda throttling
+			_ = s.db.Create(&logEntry)
+			time.Sleep(500 * time.Millisecond) // Throttling
 		}
 
-		// Hitung next_run_at berikutnya
+		// 4. Hitung next_run_at berikutnya
 		updates := map[string]interface{}{
-			"is_running":  0,
 			"last_run_at": now,
 		}
 
-		if sched.ScheduleType == "once" {
-			updates["status"] = "completed"
-		} else {
-			cronExpr := sched.CronExpr
-			if cronExpr == "" {
-				cronExpr = "0 8 * * *"
-			}
-			parsedSched, err := s.cronParser.Parse(cronExpr)
-			if err == nil {
-				updates["next_run_at"] = parsedSched.Next(now)
-			} else {
-				log.Printf("[CronService] Error parsing cron_expr %s for schedule %d: %v", cronExpr, sched.ID, err)
+		switch strings.ToUpper(sched.ScheduleType) {
+		case "ONCE":
+			updates["is_active"] = 0
+		case "DAILY":
+			nextRun := scheduledFor.AddDate(0, 0, 1)
+			updates["next_run_at"] = nextRun
+		case "WEEKLY":
+			nextRun := scheduledFor.AddDate(0, 0, 7)
+			updates["next_run_at"] = nextRun
+		case "CRON":
+			if sched.CronExpr != nil && *sched.CronExpr != "" {
+				parsedSched, err := s.cronParser.Parse(*sched.CronExpr)
+				if err == nil {
+					updates["next_run_at"] = parsedSched.Next(now)
+				} else {
+					log.Printf("[CronService] Error parsing cron_expr %s for schedule %d: %v", *sched.CronExpr, sched.ID, err)
+				}
 			}
 		}
 

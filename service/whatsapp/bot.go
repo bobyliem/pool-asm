@@ -751,6 +751,9 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 	case "/unsetgrupsolar", "/unsetgroupsolar", "unsetgrupsolar", "unsetgroupsolar":
 		reply = b.handleCommandUnsetGrupSolar(chatJID, senderPhone)
 
+	case "/cekunit", "cekunit":
+		reply = b.handleCommandCekUnit(parameter)
+
 
 
 	default:
@@ -880,6 +883,7 @@ func (b *WhatsAppBot) handleCommandIdGrup(chatJID types.JID, senderPhone string)
 		sb.WriteString(fmt.Sprintf("👥 *Anggota*: %d orang\n", memberCount))
 	}
 	sb.WriteString(fmt.Sprintf("⛽ *Status Laporan Solar*: %s\n", statusSolar))
+	sb.WriteString("🤖 *Versi Bot*: 29 Nov 2026 - v1.3 (Validasi Anomali Aktif)\n")
 	sb.WriteString("------------------------------\n")
 	if !isSolarGroup {
 		sb.WriteString("💡 *Tips*: Ketik */setgroupsolar* di grup ini untuk mengunci penerimaan laporan solar hanya di grup ini.")
@@ -962,4 +966,42 @@ func (b *WhatsAppBot) handleCommandUnsetGrupSolar(chatJID types.JID, senderPhone
 
 	_ = b.dbCsv.Exec("DELETE FROM wa_config WHERE conf_key IN ('wa_solar_group_id', 'wa_solar_group_name')")
 	return "✅ Pembatasan grup laporan solar telah dinonaktifkan.\nSekarang bot menerima laporan solar dari semua chat/grup (mode bebas)."
+}
+
+// handleCommandCekUnit: /cekunit <nama unit> untuk memeriksa status data unit di dt_solar_unit
+func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
+	query := strings.TrimSpace(parameter)
+	if query == "" {
+		return "⚠️ Mohon sertakan nama/kode unit.\nContoh: */cekunit sk330 02* atau */cekunit kob 05*"
+	}
+	units := loadSolarUnits(b.dbCsv)
+	if len(units) == 0 {
+		return "❌ Gagal memuat daftar unit atau tabel `dt_solar_unit` kosong."
+	}
+	ok, matched := matchUnit(query, units)
+	if !ok {
+		return fmt.Sprintf("❌ Unit *%s* tidak ditemukan di database `dt_solar_unit`.\nPastikan unit atau alias sudah terdaftar.", query)
+	}
+	cmEst := 0.0
+	if matched.Konsumsi > 0 {
+		cmEst = matched.Sisasolar / matched.Konsumsi
+	}
+	return fmt.Sprintf(
+		"🚜 *DATA UNIT: %s*\n"+
+			"------------------------------\n"+
+			"📌 *Unit DB*: %s\n"+
+			"🏷️ *Alias*: %s\n"+
+			"⏱️ *HM Terakhir*: %.1f\n"+
+			"⛽ *Sisa Solar*: %.1f L (est. %.1f cm)\n"+
+			"📏 *Rasio/Konsumsi*: %.2f L/cm\n"+
+			"------------------------------\n"+
+			"💡 _Data ini adalah data pembanding yang digunakan bot saat mendeteksi anomali laporan solar._",
+		matched.Unit,
+		matched.Unit,
+		matched.Alias,
+		matched.Hm,
+		matched.Sisasolar,
+		cmEst,
+		matched.Konsumsi,
+	)
 }

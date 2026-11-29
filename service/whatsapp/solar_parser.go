@@ -1021,6 +1021,10 @@ func (b *WhatsAppBot) handleSolarReport(chatJID types.JID, body, senderPhone str
 		return "" // empty, no reports found — don't reply
 	}
 
+	for _, r := range result.Reports {
+		fmt.Printf("[Solar Report] Unit: %s | HM: %.1f | Colokan: %s | Notes: %v\n", r.Unit, r.Hm, r.IAwal, r.Notes)
+	}
+
 	// Save to database
 	insertCount, insertErrors := SaveParsedReports(b.dbCsv, result.Reports)
 
