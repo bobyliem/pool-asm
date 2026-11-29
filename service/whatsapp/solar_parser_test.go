@@ -2,6 +2,7 @@ package whatsapp_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -390,4 +391,87 @@ Colokan:43.cm`
 	}
 	t.Logf("✓ TestCaptionWithColokanDot Passed: Unit=%s, IAwal=%s, Jenis=%s",
 		r3.Unit, r3.IAwal, r3.JenisDt)
+}
+
+func TestValidationNotes(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	// Ambil data acuan unit SK330-8 02 saat ini di database
+	type UnitRow struct {
+		Unit      string
+		Hm        float64
+		Sisasolar float64
+		Konsumsi  float64
+	}
+	var u UnitRow
+	err = db.Table("dt_solar_unit").Where("unit = ?", "SK330-8 02").First(&u).Error
+	if err != nil {
+		t.Fatalf("Failed to query SK330-8 02: %v", err)
+	}
+	prevCm := u.Sisasolar / u.Konsumsi
+	t.Logf("Acuan Unit: %s | HM DB: %.1f | Sisasolar DB: %.1f L (%.1f cm)", u.Unit, u.Hm, u.Sisasolar, prevCm)
+
+	now := time.Now()
+
+	// 1. Uji Kasus 1: HM lebih kecil dari data dt_solar_unit.hm
+	msgLowHM := fmt.Sprintf("Laporan Solar\nTanggal: 29 Nov 2026\nUnit: sk330 02\nHM: %.1f\nColokan: %.0f cm", u.Hm-10.0, prevCm)
+	res1 := whatsapp.ParseSolarWA(db, msgLowHM, &now)
+	if len(res1.Reports) == 0 {
+		t.Fatalf("Gagal parse msgLowHM")
+	}
+	foundNote1 := false
+	for _, n := range res1.Reports[0].Notes {
+		if strings.Contains(n, "HM terindikasi salah, mohon cek ulang HM yang dilaporkan") {
+			foundNote1 = true
+			t.Logf("✓ Kasus 1 Berhasil: %s", n)
+		}
+	}
+	if !foundNote1 {
+		t.Errorf("Kasus 1 GAGAL: Note HM terindikasi salah tidak muncul! Notes: %v", res1.Reports[0].Notes)
+	}
+
+	// 2. Uji Kasus 2: Colokan sebelum isi lebih besar dari sisasolar sebelumnya
+	msgColokanNaik := fmt.Sprintf("Laporan Solar\nTanggal: 29 Nov 2026\nUnit: sk330 02\nHM: %.1f\nColokan: %.0f cm", u.Hm+5.0, prevCm+15.0)
+	res2 := whatsapp.ParseSolarWA(db, msgColokanNaik, &now)
+	if len(res2.Reports) == 0 {
+		t.Fatalf("Gagal parse msgColokanNaik")
+	}
+	foundNote2 := false
+	for _, n := range res2.Reports[0].Notes {
+		if strings.Contains(n, "colokan terindikasi bertambah dari sebelumnya, mohon laporkan pengisian solar?") {
+			foundNote2 = true
+			t.Logf("✓ Kasus 2 Berhasil: %s", n)
+		}
+	}
+	if !foundNote2 {
+		t.Errorf("Kasus 2 GAGAL: Note colokan bertambah tidak muncul! Notes: %v", res2.Reports[0].Notes)
+	}
+
+	// 3. Uji Kasus 3: Colokan berkurang tapi HM sama persis (indikasi susut solar tanpa pemakaian)
+	msgSusut := fmt.Sprintf("Laporan Solar\nTanggal: 29 Nov 2026\nUnit: sk330 02\nHM: %.1f\nColokan: %.0f cm", u.Hm, prevCm-10.0)
+	res3 := whatsapp.ParseSolarWA(db, msgSusut, &now)
+	if len(res3.Reports) == 0 {
+		t.Fatalf("Gagal parse msgSusut")
+	}
+	foundNote3 := false
+	for _, n := range res3.Reports[0].Notes {
+		if strings.Contains(n, "terindikasi susut solar tanpa pemakaian unit. Mohon crosscek kembali HM & Colokan, dan cek kebocoran pada tangki") {
+			foundNote3 = true
+			t.Logf("✓ Kasus 3 Berhasil: %s", n)
+		}
+	}
+	if !foundNote3 {
+		t.Errorf("Kasus 3 GAGAL: Note susut solar tidak muncul! Notes: %v", res3.Reports[0].Notes)
+	}
+
+	// 4. Verifikasi Tampilan Output FormatParseResult
+	formatted := whatsapp.FormatParseResult(res3, 1, nil)
+	t.Logf("\n=== CONTOH TAMPILAN BALASAN BOT DI WHATSAPP ===\n%s", formatted)
+	if !strings.Contains(formatted, "⚠️ *Note*:") {
+		t.Errorf("FormatParseResult tidak memuat label Note!")
+	}
 }
