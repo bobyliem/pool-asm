@@ -1255,22 +1255,22 @@
               html += `
                 <div class="col-span-full w-full -mt-0.5 mb-2.5 grid grid-cols-1 md:grid-cols-3 gap-2" style="grid-column: 1 / -1;">
                   ${rekapDays.map(d => `
-                    <div class="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs hover:shadow-xs transition">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-2xs hover:shadow-xs transition">
                       <table class="w-full border-collapse">
-                        <thead>
-                          <tr class="text-[9.5px] font-bold text-slate-400 uppercase border-b border-slate-100">
-                            <th class="text-left pb-1 font-semibold">Tanggal</th>
-                            <th class="text-right pb-1 font-semibold text-emerald-700">Total Isi</th>
-                            <th class="text-right pb-1 font-semibold text-rose-700">Total Pakai</th>
+                        <thead class="bg-slate-200/80 border-b border-slate-200 select-none">
+                          <tr class="text-[9.5px] font-bold text-slate-700 uppercase">
+                            <th class="text-left py-1.5 px-3 font-bold">Tanggal</th>
+                            <th class="text-right py-1.5 px-3 font-bold text-emerald-800">Total Isi</th>
+                            <th class="text-right py-1.5 px-3 font-bold text-rose-800">Total Pakai</th>
                           </tr>
                         </thead>
-                        <tbody class="font-mono">
+                        <tbody class="font-mono bg-white/70">
                           <tr>
-                            <td class="pt-1 text-[11px] font-bold text-slate-700 font-sans whitespace-nowrap">${d.tgl_label || d.tgl}</td>
-                            <td class="pt-1 text-right text-xs font-black ${d.total_isi > 0 ? 'text-emerald-600' : 'text-slate-400'}">
+                            <td class="py-1.5 px-3 text-[11px] font-bold text-slate-700 font-sans whitespace-nowrap">${d.tgl_label || d.tgl}</td>
+                            <td class="py-1.5 px-3 text-right text-xs font-black ${d.total_isi > 0 ? 'text-emerald-600' : 'text-slate-400'}">
                               ${formatNumber(d.total_isi, 1)} L
                             </td>
-                            <td class="pt-1 text-right text-xs font-black ${d.total_pakai > 0 ? 'text-rose-600' : 'text-slate-400'}">
+                            <td class="py-1.5 px-3 text-right text-xs font-black ${d.total_pakai > 0 ? 'text-rose-600' : 'text-slate-400'}">
                               ${formatNumber(d.total_pakai, 1)} L
                             </td>
                           </tr>
