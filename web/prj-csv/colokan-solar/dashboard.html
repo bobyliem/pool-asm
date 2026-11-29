@@ -1253,35 +1253,31 @@
             const rekapDays = (rekapIndukData[indukLabel] || rekapIndukData[unitInduk] || []);
             if (rekapDays.length > 0) {
               html += `
-                <div class="col-span-full w-full -mt-0.5 mb-3 flex flex-wrap items-center justify-start gap-3" style="grid-column: 1 / -1;">
-                  ${rekapDays.map(d => `
-                    <div class="bg-white border-2 border-slate-200/90 hover:border-amber-400 rounded-xl px-4 py-2.5 shadow-2xs hover:shadow-md transition flex items-center gap-3.5">
-                      <div class="flex items-center gap-2 border-r-2 border-slate-100 pr-3.5">
-                        <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 text-sm shrink-0">
-                          <i class="fa-solid fa-calendar-day"></i>
-                        </div>
-                        <div class="flex flex-col">
-                          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tanggal</span>
-                          <span class="text-sm sm:text-base font-black text-slate-800 whitespace-nowrap">${d.tgl_label || d.tgl}</span>
-                        </div>
-                      </div>
-                      <div class="flex items-center gap-4">
-                        <div class="flex flex-col">
-                          <span class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Total Isi</span>
-                          <span class="text-lg sm:text-xl font-black font-mono ${d.total_isi > 0 ? 'text-emerald-600' : 'text-slate-400'}">
-                            ${formatNumber(d.total_isi, 1)} <span class="text-xs font-bold font-sans">L</span>
-                          </span>
-                        </div>
-                        <div class="h-7 w-px bg-slate-200"></div>
-                        <div class="flex flex-col">
-                          <span class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Total Pakai</span>
-                          <span class="text-lg sm:text-xl font-black font-mono ${d.total_pakai > 0 ? 'text-rose-600' : 'text-slate-400'}">
-                            ${formatNumber(d.total_pakai, 1)} <span class="text-xs font-bold font-sans">L</span>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  `).join('')}
+                <div class="col-span-full w-full -mt-0.5 mb-2.5 flex justify-start" style="grid-column: 1 / -1;">
+                  <div class="w-full max-w-[320px] bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs hover:shadow-xs transition">
+                    <table class="w-full border-collapse">
+                      <thead>
+                        <tr class="text-[9.5px] font-bold text-slate-400 uppercase border-b border-slate-100">
+                          <th class="text-left pb-1 font-semibold">Tanggal</th>
+                          <th class="text-right pb-1 font-semibold text-emerald-700">Total Isi</th>
+                          <th class="text-right pb-1 font-semibold text-rose-700">Total Pakai</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 font-mono">
+                        ${rekapDays.map(d => `
+                          <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-1 text-[11px] font-bold text-slate-700 font-sans whitespace-nowrap">${d.tgl_label || d.tgl}</td>
+                            <td class="py-1 text-right text-xs font-black ${d.total_isi > 0 ? 'text-emerald-600' : 'text-slate-400'}">
+                              ${formatNumber(d.total_isi, 1)} L
+                            </td>
+                            <td class="py-1 text-right text-xs font-black ${d.total_pakai > 0 ? 'text-rose-600' : 'text-slate-400'}">
+                              ${formatNumber(d.total_pakai, 1)} L
+                            </td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               `;
             }
