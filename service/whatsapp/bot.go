@@ -682,7 +682,7 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 	protectedCommands := map[string]bool{
 		"/spk": true, "/nopol": true, "/omsetclosing": true,
 		"/omset": true, "/omsetpending": true, "/infolelang": true,
-		"/updatelelang": true, "/pendingharian": true, "/tarikdata": true, "/sync": true,
+		"/updatelelang": true, "/pendingharian": true, "/pendingharian2": true, "/tarikdata": true, "/sync": true,
 		"/help": true, "/bantuan": true, "/helpadmin": true, "/bantuanadmin": true,
 	}
 
@@ -724,7 +724,15 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 
 	case "/pendingharian":
 		b.autoTriggerSync()
-		reply = HandleCommandPendingHarian(b.dbCsv)
+		if parameter == "2" {
+			reply = HandleCommandPendingHarian2(b.dbCsv)
+		} else {
+			reply = HandleCommandPendingHarian(b.dbCsv)
+		}
+
+	case "/pendingharian2":
+		b.autoTriggerSync()
+		reply = HandleCommandPendingHarian2(b.dbCsv)
 
 	case "/registrasi":
 		reply = HandleCommandRegistrasi(b.dbCsv, b, senderJID, senderPhone, parameter)
