@@ -419,7 +419,7 @@ func (h *SolarHandler) GetDashboardSolarUnits(c *gin.Context) {
 		return
 	}
 
-	items, err := h.service.GetDashboardSolarUnits(filter)
+	items, rekapInduk, err := h.service.GetDashboardSolarUnits(filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"status":  "error",
@@ -429,10 +429,11 @@ func (h *SolarHandler) GetDashboardSolarUnits(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"status":  "success",
-		"code":    200,
-		"message": "success",
-		"data":    items,
+		"status":      "success",
+		"code":        200,
+		"message":     "success",
+		"data":        items,
+		"rekap_induk": rekapInduk,
 	})
 }
 

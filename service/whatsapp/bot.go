@@ -446,7 +446,7 @@ func (b *WhatsAppBot) GetPendingHarianMessage() string {
 	return HandleCommandPendingHarian(b.dbCsv)
 }
 
-// extractMessageBody mengekstrak isi teks pesan dari berbagai wrapper pesan whatsmeow (termasuk disappearing / ephemeral message)
+// extractMessageBody mengekstrak isi teks pesan dari berbagai wrapper pesan whatsmeow (termasuk caption gambar/foto, video, dokumen, maupun disappearing / ephemeral message)
 func extractMessageBody(msg *waProto.Message) string {
 	if msg == nil {
 		return ""
@@ -456,6 +456,18 @@ func extractMessageBody(msg *waProto.Message) string {
 	}
 	if msg.GetExtendedTextMessage() != nil && msg.GetExtendedTextMessage().GetText() != "" {
 		return msg.GetExtendedTextMessage().GetText()
+	}
+	// Caption dari Gambar/Foto (saat kirim foto meteran/alat berat beserta teks)
+	if msg.GetImageMessage() != nil && msg.GetImageMessage().GetCaption() != "" {
+		return msg.GetImageMessage().GetCaption()
+	}
+	// Caption dari Video
+	if msg.GetVideoMessage() != nil && msg.GetVideoMessage().GetCaption() != "" {
+		return msg.GetVideoMessage().GetCaption()
+	}
+	// Caption dari Dokumen
+	if msg.GetDocumentMessage() != nil && msg.GetDocumentMessage().GetCaption() != "" {
+		return msg.GetDocumentMessage().GetCaption()
 	}
 	if msg.GetEphemeralMessage() != nil && msg.GetEphemeralMessage().GetMessage() != nil {
 		return extractMessageBody(msg.GetEphemeralMessage().GetMessage())

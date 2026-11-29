@@ -327,6 +327,16 @@ type DashboardSolarUnitCard struct {
 	Status        string  `json:"status"`
 }
 
+type DashboardIndukRekapItem struct {
+	IndukID    int     `gorm:"column:induk_id" json:"induk_id"`
+	IndukName  string  `gorm:"column:induk_name" json:"induk_name"`
+	Tgl        string  `gorm:"column:tgl" json:"tgl"`
+	TglLabel   string  `gorm:"column:tgl_label" json:"tgl_label"`
+	TotalIsi   float64 `gorm:"column:total_isi" json:"total_isi"`
+	TotalPakai float64 `gorm:"column:total_pakai" json:"total_pakai"`
+	UnitCount  int     `gorm:"column:unit_count" json:"unit_count"`
+}
+
 type InputColokanRequest struct {
 	Tanggal   string  `json:"tanggal" binding:"required"`
 	Jam       int     `json:"jam" binding:"required,min=1,max=24"`

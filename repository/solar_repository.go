@@ -35,7 +35,7 @@ type SolarRepository interface {
 	GetLaporanFilterOptions() ([]string, []string, string, string, error)
 
 	// Dashboard Solar
-	GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, error)
+	GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, map[string][]models.DashboardIndukRekapItem, error)
 	SubmitColokan(req models.InputColokanRequest) error
 	SubmitIsiSolar(req models.InputIsiSolarRequest) error
 	GetUnitMutasi3Hari(unit string) ([]models.UnitMutasiItem, bool, error)
@@ -1086,7 +1086,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 }
 
 // GetDashboardSolarUnits retrieves unit cards for Dashboard Solar
-func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, error) {
+func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, map[string][]models.DashboardIndukRekapItem, error) {
 	whereClause := "WHERE 1=1"
 	var queryArgs []interface{}
 
@@ -1152,7 +1152,7 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 	`, whereClause)
 
 		if err := r.db.Raw(query, allArgs...).Scan(&items).Error; err != nil {
-			return nil, fmt.Errorf("gagal mengambil data dashboard solar: %w", err)
+			return nil, nil, fmt.Errorf("gagal mengambil data dashboard solar: %w", err)
 		}
 
 		for i := range items {
@@ -1275,7 +1275,7 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 	`, whereClause)
 
 		if err := r.db.Raw(query, queryArgs...).Scan(&items).Error; err != nil {
-			return nil, fmt.Errorf("gagal mengambil data dashboard solar: %w", err)
+			return nil, nil, fmt.Errorf("gagal mengambil data dashboard solar: %w", err)
 		}
 
 		for i := range items {
@@ -1354,7 +1354,72 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 		})
 	}
 
-	return items, nil
+	// Query Rekap 3 Hari Terakhir Unit Anak per Induk Tangki dari dt_solar_summary
+	rekapMap := make(map[string][]models.DashboardIndukRekapItem)
+
+	var rekapQuery string
+	var rekapArgs []interface{}
+
+	if cleanTgl != "" {
+		rekapQuery = `
+			WITH daily_summary AS (
+				SELECT 
+					u.induk as induk_id,
+					COALESCE(parent.unit, '') as induk_name,
+					DATE_FORMAT(s.tgl, '%Y-%m-%d') as tgl,
+					DATE_FORMAT(s.tgl, '%d-%b-%Y') as tgl_label,
+					ROUND(SUM(COALESCE(s.isi, 0)), 1) as total_isi,
+					ROUND(SUM(COALESCE(s.pakai, 0)), 1) as total_pakai,
+					COUNT(DISTINCT s.unit) as unit_count,
+					ROW_NUMBER() OVER (PARTITION BY u.induk ORDER BY s.tgl DESC) as rn
+				FROM dt_solar_summary s
+				JOIN dt_solar_unit u ON s.unit = u.unit
+				JOIN dt_solar_unit parent ON u.induk = parent.id
+				WHERE u.tangki = 'No' AND parent.tangki = 'Yes' AND s.tgl <= ?
+				GROUP BY u.induk, parent.unit, s.tgl
+			)
+			SELECT induk_id, induk_name, tgl, tgl_label, total_isi, total_pakai, unit_count
+			FROM daily_summary
+			WHERE rn <= 3
+			ORDER BY induk_id ASC, tgl ASC
+		`
+		rekapArgs = append(rekapArgs, cleanTgl)
+	} else {
+		rekapQuery = `
+			WITH daily_summary AS (
+				SELECT 
+					u.induk as induk_id,
+					COALESCE(parent.unit, '') as induk_name,
+					DATE_FORMAT(s.tgl, '%Y-%m-%d') as tgl,
+					DATE_FORMAT(s.tgl, '%d-%b-%Y') as tgl_label,
+					ROUND(SUM(COALESCE(s.isi, 0)), 1) as total_isi,
+					ROUND(SUM(COALESCE(s.pakai, 0)), 1) as total_pakai,
+					COUNT(DISTINCT s.unit) as unit_count,
+					ROW_NUMBER() OVER (PARTITION BY u.induk ORDER BY s.tgl DESC) as rn
+				FROM dt_solar_summary s
+				JOIN dt_solar_unit u ON s.unit = u.unit
+				JOIN dt_solar_unit parent ON u.induk = parent.id
+				WHERE u.tangki = 'No' AND parent.tangki = 'Yes'
+				GROUP BY u.induk, parent.unit, s.tgl
+			)
+			SELECT induk_id, induk_name, tgl, tgl_label, total_isi, total_pakai, unit_count
+			FROM daily_summary
+			WHERE rn <= 3
+			ORDER BY induk_id ASC, tgl ASC
+		`
+	}
+
+	var rekapRows []models.DashboardIndukRekapItem
+	if err := r.db.Raw(rekapQuery, rekapArgs...).Scan(&rekapRows).Error; err == nil {
+		for _, row := range rekapRows {
+			if row.IndukName != "" {
+				rekapMap[row.IndukName] = append(rekapMap[row.IndukName], row)
+			}
+			rekapMap[fmt.Sprintf("%d", row.IndukID)] = append(rekapMap[fmt.Sprintf("%d", row.IndukID)], row)
+		}
+	}
+
+	return items, rekapMap, nil
 }
 
 // SubmitColokan executes CALL sp_solar for colokan input

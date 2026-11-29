@@ -40,7 +40,7 @@ type SolarService interface {
 	GetLaporanFilterOptions() (map[string]interface{}, error)
 
 	// Dashboard Solar
-	GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, error)
+	GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, map[string][]models.DashboardIndukRekapItem, error)
 	SubmitColokan(req models.InputColokanRequest) error
 	SubmitIsiSolar(req models.InputIsiSolarRequest) error
 	GetUnitMutasi3Hari(unit string) ([]models.UnitMutasiItem, bool, error)
@@ -475,7 +475,7 @@ func (s *solarService) GetLaporanMonitoringTangki(filter models.LaporanMonitorin
 }
 
 // GetDashboardSolarUnits retrieves unit cards for Dashboard Solar
-func (s *solarService) GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, error) {
+func (s *solarService) GetDashboardSolarUnits(filter models.DashboardSolarFilter) ([]models.DashboardSolarUnitCard, map[string][]models.DashboardIndukRekapItem, error) {
 	return s.repo.GetDashboardSolarUnits(filter)
 }
 

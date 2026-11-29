@@ -647,6 +647,7 @@
   <script>
     // State Data
     let allUnitsData = [];
+    let rekapIndukData = {};
     let selectedArea = 'ALL';
     let selectedDate = '';
 
@@ -900,6 +901,7 @@
 
         if ((json.code === 200 || json.status === 'success') && Array.isArray(json.data)) {
           allUnitsData = json.data;
+          rekapIndukData = json.rekap_induk || {};
           updateTopStats(allUnitsData);
           renderCards();
           document.getElementById('lastUpdateText').textContent = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1246,6 +1248,43 @@
                 <div class="h-0.5 bg-slate-200 flex-1"></div>
               </div>
             `;
+
+            // Rekap total isi dan total pakai 3 hari terakhir dari unit-unit anaknya (dt_solar_summary)
+            const rekapDays = (rekapIndukData[indukLabel] || rekapIndukData[unitInduk] || []);
+            if (rekapDays.length > 0) {
+              html += `
+                <div class="col-span-full w-full -mt-0.5 mb-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 bg-gradient-to-r from-slate-50 via-amber-50/20 to-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 shadow-2xs" style="grid-column: 1 / -1;">
+                  <div class="flex items-center gap-2 shrink-0">
+                    <div class="w-6 h-6 rounded-md bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 text-[11px]">
+                      <i class="fa-solid fa-chart-simple"></i>
+                    </div>
+                    <div>
+                      <span class="text-[10.5px] font-extrabold text-slate-700 tracking-tight">Rekap 3 Hari Anak (${indukLabel}):</span>
+                      <span class="text-[9px] text-slate-400 ml-1 hidden md:inline">Total Isi & Pakai per hari</span>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    ${rekapDays.map(d => `
+                      <div class="flex items-center gap-2 bg-white border border-slate-200/90 rounded-lg px-2.5 py-1 shadow-2xs text-[10.5px]">
+                        <span class="font-extrabold text-slate-700 font-sans border-r border-slate-200 pr-2">${d.tgl_label || d.tgl}</span>
+                        <div class="flex items-center gap-2 font-mono">
+                          <span class="flex items-center gap-1" title="Total Pengisian Solar Unit Anak">
+                            <span class="text-[9px] font-sans font-bold text-slate-400 uppercase">Isi:</span>
+                            <span class="font-bold ${d.total_isi > 0 ? 'text-emerald-600' : 'text-slate-400'}">${formatNumber(d.total_isi, 1)} L</span>
+                          </span>
+                          <span class="text-slate-200 font-light">|</span>
+                          <span class="flex items-center gap-1" title="Total Pemakaian Solar Unit Anak">
+                            <span class="text-[9px] font-sans font-bold text-slate-400 uppercase">Pakai:</span>
+                            <span class="font-bold ${d.total_pakai > 0 ? 'text-rose-600' : 'text-slate-400'}">${formatNumber(d.total_pakai, 1)} L</span>
+                          </span>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }
           }
 
           html += buildCardHTML(u, `#${cardCounter++}`);
