@@ -297,3 +297,97 @@ func TestAlphanumericUnitMatching(t *testing.T) {
 		}
 	}
 }
+
+func TestLtrAndSebelumIsiFormat(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	// 1. Format Lengkap dengan "Sebelum isi", "360 ltr", dan "Sesudah isi"
+	msgFull := `Laporan Solar
+Tanggal : 29 Nov 2026
+Unit : sk330 02
+HM : 26160.9
+Sebelum isi : 12cm
+Isi Solar : 360 ltr
+Sesudah isi : 59 cm`
+
+	now := time.Now()
+	res := whatsapp.ParseSolarWA(db, msgFull, &now)
+	if len(res.Reports) != 1 {
+		t.Fatalf("Expected 1 report, got %d, errors: %v", len(res.Reports), res.Errors)
+	}
+	r := res.Reports[0]
+	if r.Unit != "SK330-8 02" {
+		t.Errorf("Expected unit SK330-8 02, got %s", r.Unit)
+	}
+	if r.JenisDt != "isi" {
+		t.Errorf("Expected jenis 'isi', got %s", r.JenisDt)
+	}
+	if r.IAwal != "12 cm" {
+		t.Errorf("Expected IAwal '12 cm', got %s", r.IAwal)
+	}
+	if r.IIsi != "360 ltr" {
+		t.Errorf("Expected IIsi '360 ltr', got %s", r.IIsi)
+	}
+	if r.Isi != 360 {
+		t.Errorf("Expected Isi 360 L, got %v", r.Isi)
+	}
+	if r.IAkhir != "59 cm" {
+		t.Errorf("Expected IAkhir '59 cm', got %s", r.IAkhir)
+	}
+	t.Logf("✓ TestLtrAndSebelumIsiFormat Passed: Unit=%s, IAwal=%s, IIsi=%s (%.1fL), IAkhir=%s",
+		r.Unit, r.IAwal, r.IIsi, r.Isi, r.IAkhir)
+
+	// 2. Format ketika "Isi Solar" dan "Sesudah isi" kosong / template
+	msgEmptyIsi := `Laporan Solar
+Tanggal : 29 Nov 2026
+Unit : sk330 02
+HM : 26160.9
+Sebelum isi : 12cm
+Isi Solar :
+Sesudah isi :`
+
+	res2 := whatsapp.ParseSolarWA(db, msgEmptyIsi, &now)
+	if len(res2.Reports) != 1 {
+		t.Fatalf("Expected 1 report, got %d, errors: %v", len(res2.Reports), res2.Errors)
+	}
+	r2 := res2.Reports[0]
+	if r2.JenisDt != "trigger" {
+		t.Errorf("Expected jenis 'trigger', got %s", r2.JenisDt)
+	}
+	if r2.IAwal != "12 cm" {
+		t.Errorf("Expected IAwal '12 cm', got %s", r2.IAwal)
+	}
+	if r2.Isi != 0 {
+		t.Errorf("Expected Isi 0, got %v", r2.Isi)
+	}
+	t.Logf("✓ TestSebelumIsiOnlyWithoutRefill Passed: Unit=%s, IAwal=%s, Jenis=%s",
+		r2.Unit, r2.IAwal, r2.JenisDt)
+
+	// 3. Format kiriman caption gambar (Unit:kob SK.05, Colokan:43.cm)
+	msgCaption := `Laporan solar
+Tgl 29/11/2026
+Unit:kob SK.05
+HM:20892.5
+Colokan:43.cm`
+
+	res3 := whatsapp.ParseSolarWA(db, msgCaption, &now)
+	if len(res3.Reports) != 1 {
+		t.Fatalf("Expected 1 report, got %d, errors: %v", len(res3.Reports), res3.Errors)
+	}
+	r3 := res3.Reports[0]
+	if r3.Unit != "SK200-10 05" {
+		t.Errorf("Expected unit SK200-10 05, got %s", r3.Unit)
+	}
+	if r3.IAwal != "43 cm" {
+		t.Errorf("Expected IAwal '43 cm', got %s", r3.IAwal)
+	}
+	if r3.JenisDt != "trigger" {
+		t.Errorf("Expected jenis 'trigger', got %s", r3.JenisDt)
+	}
+	t.Logf("✓ TestCaptionWithColokanDot Passed: Unit=%s, IAwal=%s, Jenis=%s",
+		r3.Unit, r3.IAwal, r3.JenisDt)
+}

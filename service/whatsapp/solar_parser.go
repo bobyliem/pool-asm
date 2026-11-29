@@ -159,7 +159,7 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 	rawDate := extractDate(lines)
 	rawHm := extractHM(lines)
 	rawColokan, colokanContext := extractColokan(lines)
-	rawJerigen := extractJerigen(lines)
+	rawIsi := extractIsi(lines)
 	rawSesudah := extractSesudah(lines)
 
 	// --- Parse Date ---
@@ -185,36 +185,32 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 	report.Hm = parseNumber(rawHm)
 
 	// --- Determine type (trigger vs isi) and parse values ---
-	hasIsi := rawJerigen > 0
+	hasIsi := rawIsi.Liters > 0
 	hasSesudah := rawSesudah > 0
 	gaIsi := containsGaIsi(block)
 
-	if hasIsi && hasSesudah {
-		// JENIS: ISI SOLAR
+	if hasIsi {
+		// JENIS: ISI SOLAR (bisa dalam jerigen atau liter/ltr)
 		report.JenisDt = "isi"
 
 		// i_awal: colokan sebelum isi (CM)
-		report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
-		report.Awal = rawColokan * matchedUnit.Konsumsi
+		if rawColokan > 0 {
+			report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
+			report.Awal = rawColokan * matchedUnit.Konsumsi
+		}
 
-		// i_isi: jumlah jerigen
-		report.IIsi = fmt.Sprintf("%.0f jerigen", rawJerigen)
-		report.Isi = rawJerigen * 20 // 1 jerigen = 20 liter (static)
+		// i_isi: jumlah jerigen atau liter
+		report.IIsi = rawIsi.Raw
+		report.Isi = rawIsi.Liters
 
 		// i_akhir: colokan sesudah isi (CM)
-		report.IAkhir = fmt.Sprintf("%.0f cm", rawSesudah)
-		report.Akhir = rawSesudah * matchedUnit.Konsumsi
-
-	} else if hasIsi && !hasSesudah {
-		// ISI tapi sesudah belum diisi — still categorize as isi
-		report.JenisDt = "isi"
-		report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
-		report.Awal = rawColokan * matchedUnit.Konsumsi
-		report.IIsi = fmt.Sprintf("%.0f jerigen", rawJerigen)
-		report.Isi = rawJerigen * 20
+		if hasSesudah {
+			report.IAkhir = fmt.Sprintf("%.0f cm", rawSesudah)
+			report.Akhir = rawSesudah * matchedUnit.Konsumsi
+		}
 
 	} else if gaIsi || (!hasIsi && rawColokan > 0) {
-		// JENIS: TRIGGER (cek colokan saja, tidak isi solar)
+		// JENIS: TRIGGER (hanya cek colokan / sebelum isi, tidak isi solar)
 		report.JenisDt = "trigger"
 
 		report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
@@ -222,8 +218,7 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 
 		_ = colokanContext // extra info like "pagi", "malam", etc
 	} else {
-		// Template kosong: colokan ada tapi jerigen/sesudah template placeholder
-		// Check if colokan has a value
+		// Template kosong / colokan ada tapi jerigen/sesudah template placeholder
 		if rawColokan > 0 {
 			report.JenisDt = "trigger"
 			report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
@@ -350,22 +345,26 @@ func extractHM(lines []string) string {
 	return ""
 }
 
-// extractColokan finds the colokan (dipstick level) value in CM
+// extractColokan finds the colokan / sebelum isi (dipstick level) value in CM
 func extractColokan(lines []string) (float64, string) {
 	for _, line := range lines {
 		lower := strings.ToLower(line)
 
-		// Skip lines about "sesudah" or "isi solar"
-		if strings.HasPrefix(lower, "sesudah") || strings.HasPrefix(lower, "isi solar") ||
-			strings.HasPrefix(lower, "isi solar") {
+		// Skip lines about "sesudah", "setelah", "sesudah isi"
+		if strings.HasPrefix(lower, "sesudah") || strings.HasPrefix(lower, "setelah") ||
+			strings.Contains(lower, "sesudah isi") || strings.Contains(lower, "setelah isi") {
 			continue
 		}
 
-		// Pattern: "Colokan 33cm" or "Colokan..35.cm.star pagi" or "Clkn sebelum di isi 19 cm"
-		// or "Cokan solar 39 cm" or "Colokan:53cm" or "Colokan, 50cm" or "Colokan.pagi.75.cm"
-		// or "Colokan awal 17cm"
+		// Pattern: "Colokan 33cm" or "Sebelum isi : 12cm" or "Sebelum : 12 cm" or "Clkn sebelum di isi 19 cm"
+		// or "Cokan solar 39 cm" or "Colokan:53cm" or "Saldo: 44cm" or "Colokan awal 17cm"
 		if strings.Contains(lower, "colokan") || strings.Contains(lower, "clkn") ||
-			strings.Contains(lower, "cokan") {
+			strings.Contains(lower, "cokan") || strings.Contains(lower, "sebelum") ||
+			strings.Contains(lower, "saldo") || strings.Contains(lower, "awal") {
+			// Skip if line is "isi solar" (unless it explicitly says sebelum)
+			if (strings.HasPrefix(lower, "isi solar") || strings.HasPrefix(lower, "isi :") || strings.HasPrefix(lower, "isi:")) && !strings.Contains(lower, "sebelum") {
+				continue
+			}
 			// Extract number from this line
 			val, ctx := extractCmFromLine(line)
 			if val > 0 {
@@ -435,46 +434,100 @@ func gatherContext(normalized string) string {
 	return strings.Join(found, ", ")
 }
 
-// extractJerigen finds the number of jerrycans filled
-func extractJerigen(lines []string) float64 {
+// IsiInfo menyimpan informasi jumlah pengisian BBM
+type IsiInfo struct {
+	Liters float64
+	Raw    string
+}
+
+// extractIsi mengekstrak data pengisian solar, baik dalam jerigen (x20L) maupun langsung liter/ltr
+func extractIsi(lines []string) IsiInfo {
 	fullText := strings.ToLower(strings.Join(lines, "\n"))
 
-	// Pattern: "10 jerigen" or "10jerigen" or "Di isi 10 jerigen"
-	reJerigen := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:\s]*)?(\d+)\s*jerigen`)
+	// 1. Cek pola Jerigen: misal "10 jerigen", "isi solar: 10 jerigen", "di isi 10 jerigen"
+	reJerigen := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:=\s]*)?(\d+(?:[.,]\d+)?)\s*jerigen`)
 	if m := reJerigen.FindStringSubmatch(fullText); m != nil {
-		v, _ := strconv.ParseFloat(m[1], 64)
-		return v
+		v := parseNumber(m[1])
+		if v > 0 {
+			return IsiInfo{
+				Liters: v * 20, // 1 jerigen = 20 Liter
+				Raw:    fmt.Sprintf("%.0f jerigen", v),
+			}
+		}
 	}
 
-	// Also check for "isi solar:10jerigen"
-	reIsi := regexp.MustCompile(`(?i)isi\s*solar\s*[:=]?\s*(\d+)\s*jerigen`)
-	if m := reIsi.FindStringSubmatch(fullText); m != nil {
-		v, _ := strconv.ParseFloat(m[1], 64)
-		return v
+	// 2. Cek pola Liter / Ltr: misal "360 ltr", "360 liter", "isi solar : 360 ltr", "isi solar: 360 liter"
+	reLiter := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:=\s]*)?(\d+(?:[.,]\d+)?)\s*(?:liter|ltr|lt\b|l\b)`)
+	if m := reLiter.FindStringSubmatch(fullText); m != nil {
+		v := parseNumber(m[1])
+		if v > 0 {
+			return IsiInfo{
+				Liters: v,
+				Raw:    fmt.Sprintf("%.0f ltr", v),
+			}
+		}
 	}
 
-	return 0
+	// 3. Pengecekan baris per baris untuk awalan "isi solar" atau "isi"
+	for _, line := range lines {
+		lower := strings.ToLower(strings.TrimSpace(line))
+		if strings.HasPrefix(lower, "isi solar") || strings.HasPrefix(lower, "isi :") || strings.HasPrefix(lower, "isi:") {
+			// Abaikan template kosong seperti "isi solar : (jerigen)", "isi solar : (liter)", "isi solar : -", "isi solar :"
+			rePrompt := regexp.MustCompile(`(?i)^isi(?:\s*solar)?\s*[:=]?\s*(?:\([^)]*\)|-|_|\s*)?$`)
+			if rePrompt.MatchString(lower) {
+				continue
+			}
+
+			// Jika ada kata jerigen
+			if strings.Contains(lower, "jerigen") {
+				reNum := regexp.MustCompile(`(\d+(?:[.,]\d+)?)`)
+				if m := reNum.FindStringSubmatch(lower); m != nil {
+					v := parseNumber(m[1])
+					if v > 0 {
+						return IsiInfo{
+							Liters: v * 20,
+							Raw:    fmt.Sprintf("%.0f jerigen", v),
+						}
+					}
+				}
+			}
+
+			// Jika ada angka di baris isi solar (default liter)
+			reNum := regexp.MustCompile(`(\d+(?:[.,]\d+)?)`)
+			if m := reNum.FindStringSubmatch(lower); m != nil {
+				v := parseNumber(m[1])
+				if v > 0 {
+					return IsiInfo{
+						Liters: v,
+						Raw:    fmt.Sprintf("%.0f ltr", v),
+					}
+				}
+			}
+		}
+	}
+
+	return IsiInfo{Liters: 0, Raw: ""}
 }
 
 // extractSesudah finds the "sesudah" (after filling) CM value
 func extractSesudah(lines []string) float64 {
 	fullText := strings.ToLower(strings.Join(lines, "\n"))
 
-	// 1. Look for pattern after jerigen: e.g. "10 jerigen clkn 59" or "10jerigen colokan 71cm"
-	reAfterJerigen := regexp.MustCompile(`(?i)jerigen[^\d\n]*?(?:clkn|colokan|sesudah)?[^\d\n]*?(\d+)(?:\s*cm)?`)
-	if m := reAfterJerigen.FindStringSubmatch(fullText); m != nil {
+	// 1. Look for pattern after jerigen/ltr: e.g. "10 jerigen clkn 59" or "360 ltr sesudah 59"
+	reAfterFill := regexp.MustCompile(`(?i)(?:jerigen|liter|ltr)[^\d\n]*?(?:clkn|colokan|sesudah|setelah)?[^\d\n]*?(\d+)(?:\s*cm)?`)
+	if m := reAfterFill.FindStringSubmatch(fullText); m != nil {
 		v, _ := strconv.ParseFloat(m[1], 64)
 		if v > 0 {
 			return v
 		}
 	}
 
-	// 2. Look for explicit "Sesudah" lines
+	// 2. Look for explicit "Sesudah" / "Setelah" lines
 	for _, line := range lines {
 		lower := strings.ToLower(line)
-		if strings.HasPrefix(lower, "sesudah") || strings.Contains(lower, "sesudah") {
-			// Ignore empty template placeholder like "Sesudah:(cm)" or "Sesudah(cm)"
-			rePrompt := regexp.MustCompile(`(?i)^sesudah\s*[:(]*\s*(?:cm\s*\)?)?\s*$`)
+		if strings.Contains(lower, "sesudah") || strings.Contains(lower, "setelah") {
+			// Ignore empty template placeholder like "Sesudah:(cm)", "Sesudah isi : (cm)", "Sesudah:"
+			rePrompt := regexp.MustCompile(`(?i)^(?:sesudah|setelah)(?:\s*isi)?\s*[:(]*\s*(?:cm\s*\)?)?\s*$`)
 			if rePrompt.MatchString(lower) {
 				continue
 			}
@@ -885,11 +938,19 @@ func parseCompactBlock(block string, units []SolarUnit) (ParsedSolarReport, bool
 // isSolarReport detects if the incoming WA message is a solar report (not a slash command)
 func isSolarReport(body string) bool {
 	lower := strings.ToLower(body)
-	// Must contain "laporan solar" and NOT start with "/"
-	if strings.HasPrefix(strings.TrimSpace(lower), "/") {
+	trimmed := strings.TrimSpace(lower)
+	if strings.HasPrefix(trimmed, "/") {
 		return false
 	}
-	return strings.Contains(lower, "laporan solar")
+	if strings.Contains(lower, "laporan solar") {
+		return true
+	}
+	// Fallback jika tidak menyertakan kata "laporan solar" tapi berisi format unit, hm, dan colokan/sebelum
+	hasUnit := strings.Contains(lower, "unit:") || strings.Contains(lower, "unit :")
+	hasHM := strings.Contains(lower, "hm:") || strings.Contains(lower, "hm :")
+	hasColokan := strings.Contains(lower, "colokan") || strings.Contains(lower, "isi solar") ||
+		strings.Contains(lower, "sebelum") || strings.Contains(lower, "saldo")
+	return hasUnit && hasHM && hasColokan
 }
 
 // GetTargetSolarGroup retrieves the configured group ID from wa_config or .env
