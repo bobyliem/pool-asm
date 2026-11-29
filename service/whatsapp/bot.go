@@ -420,18 +420,27 @@ func (b *WhatsAppBot) GetStatus() map[string]interface{} {
 	}
 }
 
-// SendMessage mengirim pesan teks ke nomor WhatsApp penerima
+// SendMessage mengirim pesan teks ke nomor WhatsApp penerima (mendukung personal & grup)
 func (b *WhatsAppBot) SendMessage(recipientPhone, text string) error {
 	if b.client == nil || !b.client.IsConnected() {
 		return fmt.Errorf("client whatsapp not connected")
 	}
 
-	_, _, p62 := CleanPhone(recipientPhone)
-	if p62 == "" {
-		return fmt.Errorf("invalid recipient phone: %s", recipientPhone)
+	var recipientJID types.JID
+	if strings.HasSuffix(recipientPhone, "@g.us") {
+		parsed, err := types.ParseJID(recipientPhone)
+		if err != nil {
+			return fmt.Errorf("invalid group JID: %s", recipientPhone)
+		}
+		recipientJID = parsed
+	} else {
+		_, _, p62 := CleanPhone(recipientPhone)
+		if p62 == "" {
+			return fmt.Errorf("invalid recipient phone: %s", recipientPhone)
+		}
+		recipientJID = types.NewJID(p62, types.DefaultUserServer)
 	}
 
-	recipientJID := types.NewJID(p62, types.DefaultUserServer)
 	msg := &waProto.Message{
 		Conversation: proto.String(text),
 	}

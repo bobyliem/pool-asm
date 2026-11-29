@@ -16,11 +16,13 @@ import (
 
 // SolarUnit represents a row from dt_solar_unit used for matching
 type SolarUnit struct {
-	ID       int     `gorm:"column:id"`
-	Unit     string  `gorm:"column:unit"`
-	Alias    string  `gorm:"column:alias"`
-	Konsumsi float64 `gorm:"column:konsumsi"`
-	Tangki   string  `gorm:"column:tangki"`
+	ID        int     `gorm:"column:id"`
+	Unit      string  `gorm:"column:unit"`
+	Alias     string  `gorm:"column:alias"`
+	Konsumsi  float64 `gorm:"column:konsumsi"`
+	Tangki    string  `gorm:"column:tangki"`
+	Hm        float64 `gorm:"column:hm"`
+	Sisasolar float64 `gorm:"column:sisasolar"`
 }
 
 // ParsedSolarReport represents a single parsed solar report from WA text
@@ -39,6 +41,7 @@ type ParsedSolarReport struct {
 	Konsumsi  float64   // liter per cm from dt_solar_unit
 	InWa      *time.Time // WA message timestamp (nullable)
 	ParseNote string    // any warnings during parse
+	Notes     []string  // catatan validasi data terhadap dt_solar_unit
 }
 
 // ParseResult holds the overall result of parsing WA text
@@ -86,7 +89,7 @@ func ParseSolarWA(db *gorm.DB, rawText string, waTimestamp *time.Time) ParseResu
 func loadSolarUnits(db *gorm.DB) []SolarUnit {
 	var units []SolarUnit
 	db.Table("dt_solar_unit").
-		Select("id, unit, COALESCE(alias, '') as alias, konsumsi, tangki").
+		Select("id, unit, COALESCE(alias, '') as alias, konsumsi, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar").
 		Where("tangki = 'No'").
 		Find(&units)
 	return units
@@ -183,6 +186,27 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 
 	// --- Parse HM ---
 	report.Hm = parseNumber(rawHm)
+
+	// --- Validasi Data Terhadap dt_solar_unit ---
+	prevCm := 0.0
+	if matchedUnit.Konsumsi > 0 {
+		prevCm = math.Round((matchedUnit.Sisasolar/matchedUnit.Konsumsi)*10) / 10
+	}
+
+	// 1. Kalo HM yang didapat dari WA, lebih kecil dari data dt_solar_unit.hm
+	if report.Hm > 0 && matchedUnit.Hm > 0 && report.Hm < matchedUnit.Hm {
+		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, HM terindikasi salah, mohon cek ulang HM yang dilaporkan.", report.Unit))
+	}
+
+	// 2. Kalo CM (sebelum isi) yang didapat dari WA, lebih besar dari data dt_solar_unit.sisasolar
+	if rawColokan > 0 && matchedUnit.Sisasolar > 0 && prevCm > 0 && rawColokan > (prevCm+0.1) {
+		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, colokan terindikasi bertambah dari sebelumnya, mohon laporkan pengisian solar?", report.Unit))
+	}
+
+	// 3. Kalo CM (sebelum isi) yang didapat dari WA, lebih kecil dari data dt_solar_unit.sisasolar. Tapi HM nya sama dengan dt_solar_unit.hm
+	if rawColokan > 0 && matchedUnit.Sisasolar > 0 && prevCm > 0 && rawColokan < (prevCm-0.1) && math.Abs(report.Hm-matchedUnit.Hm) <= 0.05 {
+		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, terindikasi susut solar tanpa pemakaian unit. Mohon crosscek kembali HM & Colokan, dan cek kebocoran pada tangki.", report.Unit))
+	}
 
 	// --- Determine type (trigger vs isi) and parse values ---
 	hasIsi := rawIsi.Liters > 0
@@ -870,6 +894,10 @@ func FormatParseResult(result ParseResult, insertCount int, insertErrors []strin
 			}
 		} else {
 			sb.WriteString(fmt.Sprintf("   Saldo: %s (%.1f L)\n", r.IAwal, r.Awal))
+		}
+
+		for _, note := range r.Notes {
+			sb.WriteString(fmt.Sprintf("   ⚠️ *Note*: %s\n", note))
 		}
 		sb.WriteString("------------------------------\n")
 	}

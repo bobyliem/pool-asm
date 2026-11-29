@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
@@ -109,6 +110,14 @@ func (s *cronService) seedDefaultJobs() {
 			CronExpr: "0 8,13,17 * * *",
 			IsActive: 0,
 			NotifyWA: 1,
+		},
+		{
+			JobKey:   "wa_schedule_reminder",
+			Nama:     "CRON - WA Schedule Reminder",
+			Desc:     "Memeriksa dan mengirim pesan pengingat WhatsApp sesuai jadwal dan template",
+			CronExpr: "* * * * *",
+			IsActive: 1,
+			NotifyWA: 0,
 		},
 	}
 
@@ -385,6 +394,14 @@ func (s *cronService) executeJob(jobKey string) {
 			resultMsg = "WhatsApp Bot belum diinisialisasi"
 		} else {
 			success, jml, resultMsg = s.executePendingHarianBroadcast()
+		}
+
+	case "wa_schedule_reminder":
+		if s.waNotifier == nil {
+			success = false
+			resultMsg = "WhatsApp Bot belum diinisialisasi"
+		} else {
+			success, jml, resultMsg = s.executeWaScheduleReminders(now)
 		}
 
 	default:
@@ -698,4 +715,129 @@ func (s *cronService) GetLogs(tglAwal, tglAkhir string, limit int) ([]models.Sch
 
 	err := query.Order("id DESC").Limit(limit).Find(&logs).Error
 	return logs, err
+}
+
+
+// executeWaScheduleReminders memproses pesan pengingat yang jatuh tempo dari tabel wa_schedules secara idempotent
+func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, string) {
+	var schedules []models.WaSchedule
+	err := s.db.Preload("Template").
+		Where("status = ? AND is_running = 0 AND next_run_at <= ?", "active", now).
+		Find(&schedules).Error
+	if err != nil {
+		return false, 0, fmt.Sprintf("Gagal query wa_schedules: %v", err)
+	}
+
+	if len(schedules) == 0 {
+		return true, 0, "Tidak ada jadwal reminder yang jatuh tempo saat ini"
+	}
+
+	totalSent := 0
+	totalFailed := 0
+
+	for _, sched := range schedules {
+		// Concurrency protection: kunci schedule
+		s.db.Model(&models.WaSchedule{}).Where("id = ?", sched.ID).Update("is_running", 1)
+
+		var recipients []models.WaScheduleRecipient
+		if err := s.db.Where("schedule_id = ? AND is_active = 1", sched.ID).Find(&recipients).Error; err != nil {
+			log.Printf("[CronService] Gagal query recipients untuk schedule %d: %v", sched.ID, err)
+			s.db.Model(&models.WaSchedule{}).Where("id = ?", sched.ID).Update("is_running", 0)
+			continue
+		}
+
+		templateContent := ""
+		if sched.Template != nil {
+			templateContent = sched.Template.Content
+		}
+
+		for _, recip := range recipients {
+			// Idempotency Key unik per jadwal, recipient, dan slot tanggal-jam target
+			idempotencyKey := fmt.Sprintf("sched_%d_rec_%d_%s", sched.ID, recip.ID, sched.NextRunAt.Format("20060102_1504"))
+
+			// Render template
+			msg := templateContent
+			msg = strings.ReplaceAll(msg, "{{name}}", recip.Name)
+			msg = strings.ReplaceAll(msg, "{{target}}", recip.Target)
+			msg = strings.ReplaceAll(msg, "{{time}}", sched.NextRunAt.Format("15:04"))
+			msg = strings.ReplaceAll(msg, "{{date}}", sched.NextRunAt.Format("02/01/2006"))
+
+			// Replace custom params jika ada JSON
+			if recip.CustomParams != nil && *recip.CustomParams != "" {
+				var params map[string]interface{}
+				if err := json.Unmarshal([]byte(*recip.CustomParams), &params); err == nil {
+					for k, v := range params {
+						placeholder := fmt.Sprintf("{{%s}}", k)
+						msg = strings.ReplaceAll(msg, placeholder, fmt.Sprintf("%v", v))
+					}
+				}
+			}
+
+			// Simpan awal ke wa_dispatch_logs dengan status 'pending'
+			dispatchLog := models.WaDispatchLog{
+				IdempotencyKey:  idempotencyKey,
+				ScheduleID:      sched.ID,
+				RecipientID:     recip.ID,
+				Target:          recip.Target,
+				RenderedMessage: msg,
+				Status:          "pending",
+			}
+
+			// Jika insert gagal (misal duplikat unique key), lewati (idempotent guard)
+			if err := s.db.Create(&dispatchLog).Error; err != nil {
+				log.Printf("[CronService] Skip dispatch (idempotency key %s sudah ada): %v", idempotencyKey, err)
+				continue
+			}
+
+			// Kirim pesan WhatsApp menggunakan bot bawaan
+			sendErr := s.waNotifier.SendMessage(recip.Target, msg)
+			dispatchedAt := time.Now().In(s.wibLoc)
+
+			if sendErr != nil {
+				totalFailed++
+				errStr := sendErr.Error()
+				s.db.Model(&models.WaDispatchLog{}).Where("id = ?", dispatchLog.ID).Updates(map[string]interface{}{
+					"status":        "failed",
+					"error_message": &errStr,
+					"retry_count":   gorm.Expr("retry_count + 1"),
+				})
+				log.Printf("[CronService] Gagal kirim reminder WA ke %s: %v", recip.Target, sendErr)
+			} else {
+				totalSent++
+				s.db.Model(&models.WaDispatchLog{}).Where("id = ?", dispatchLog.ID).Updates(map[string]interface{}{
+					"status":        "sent",
+					"dispatched_at": &dispatchedAt,
+				})
+				log.Printf("[CronService] Berhasil kirim reminder WA ke %s (%s)", recip.Name, recip.Target)
+			}
+
+			time.Sleep(500 * time.Millisecond) // Jeda throttling
+		}
+
+		// Hitung next_run_at berikutnya
+		updates := map[string]interface{}{
+			"is_running":  0,
+			"last_run_at": now,
+		}
+
+		if sched.ScheduleType == "once" {
+			updates["status"] = "completed"
+		} else {
+			cronExpr := sched.CronExpr
+			if cronExpr == "" {
+				cronExpr = "0 8 * * *"
+			}
+			parsedSched, err := s.cronParser.Parse(cronExpr)
+			if err == nil {
+				updates["next_run_at"] = parsedSched.Next(now)
+			} else {
+				log.Printf("[CronService] Error parsing cron_expr %s for schedule %d: %v", cronExpr, sched.ID, err)
+			}
+		}
+
+		s.db.Model(&models.WaSchedule{}).Where("id = ?", sched.ID).Updates(updates)
+	}
+
+	summaryMsg := fmt.Sprintf("Selesai memproses %d jadwal. Terkirim: %d, Gagal: %d", len(schedules), totalSent, totalFailed)
+	return totalFailed == 0, totalSent, summaryMsg
 }
