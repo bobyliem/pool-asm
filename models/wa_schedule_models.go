@@ -42,6 +42,7 @@ func (WaSchedule) TableName() string {
 type WaScheduleRecipient struct {
 	ID            int        `json:"id" gorm:"primaryKey;autoIncrement"`
 	ScheduleID    int        `json:"schedule_id" gorm:"column:schedule_id;not null"`
+	CronID        *int       `json:"cron_id" gorm:"column:cron_id"`
 	ChatID        string     `json:"chat_id" gorm:"column:chat_id;size:100;not null"`
 	RecipientName string     `json:"recipient_name" gorm:"column:recipient_name;size:100;not null"`
 	PayloadJSON   *string    `json:"payload_json" gorm:"column:payload_json;type:json"`

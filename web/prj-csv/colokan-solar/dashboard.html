@@ -576,7 +576,7 @@
   <!-- MODAL MUTASI 3 HARI TERAKHIR               -->
   <!-- ========================================== -->
   <div id="modalMutasi3Hari" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
-    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden transform transition-all animate-in fade-in zoom-in duration-150">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl lg:max-w-5xl max-h-[90vh] flex flex-col overflow-hidden transform transition-all animate-in fade-in zoom-in duration-150">
       
       <!-- Modal Header -->
       <div class="bg-gradient-to-r from-slate-800 to-slate-900 px-4 py-3 flex items-center justify-between text-white shrink-0">
@@ -1864,9 +1864,9 @@
 
           if (subtitle) {
             if (isTangki) {
-              subtitle.textContent = 'Rincian mutasi solar awal, pemakaian (pompa ke unit), pengisian, dan sisa stok solar.';
+              subtitle.textContent = 'Rincian mutasi tangki, unit yang disupply, keterangan, pengeluaran solar, pengisian, dan subtotal per hari.';
             } else {
-              subtitle.textContent = 'Rincian mutasi HM, waktu kerja, solar awal, pemakaian, pengisian, dan sisa solar.';
+              subtitle.textContent = 'Rincian mutasi HM, waktu kerja, solar awal, pemakaian, pengisian, sisa solar, dan subtotal per hari.';
             }
           }
 
@@ -1874,74 +1874,173 @@
             if (isTangki) {
               thead.innerHTML = `
                 <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold select-none whitespace-nowrap">
-                  <th class="py-1.5 px-2 text-center w-8 border-r border-slate-200">No</th>
-                  <th class="py-1.5 px-2.5 text-center border-r border-slate-200">Tanggal & Jam</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200">Solar Awal</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-rose-50/50 text-rose-800">Pakai</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-emerald-50/50 text-emerald-800">Isi</th>
-                  <th class="py-1.5 px-2.5 text-right font-black bg-amber-50/50 text-amber-900">Sisa Solar</th>
+                  <th class="py-1.5 px-2.5 text-center border-r border-slate-200 w-36">Tanggal & Jam</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 w-24">Solar Awal</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-rose-50/50 text-rose-800 w-24">Pakai / Keluar</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-emerald-50/50 text-emerald-800 w-24">Isi / Masuk</th>
+                  <th class="py-1.5 px-2.5 text-right font-black bg-amber-50/50 text-amber-900 w-28 border-r border-slate-200">Sisa Solar</th>
+                  <th class="py-1.5 px-2.5 text-left border-r border-slate-200">Keterangan</th>
+                  <th class="py-1.5 px-2.5 text-left w-32">Unit Disupply</th>
                 </tr>
               `;
             } else {
               thead.innerHTML = `
                 <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold select-none whitespace-nowrap">
-                  <th class="py-1.5 px-2 text-center w-8 border-r border-slate-200">No</th>
-                  <th class="py-1.5 px-2.5 text-center border-r border-slate-200">Tanggal & Jam</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200">HM Awal</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200">HM Akhir</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-blue-50/50 text-blue-900">Wkt Kerja</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200">Solar Awal</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-rose-50/50 text-rose-800">Pakai</th>
-                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-emerald-50/50 text-emerald-800">Isi</th>
-                  <th class="py-1.5 px-2.5 text-right font-black bg-amber-50/50 text-amber-900">Sisa Solar</th>
+                  <th class="py-1.5 px-2.5 text-center border-r border-slate-200 w-36">Tanggal & Jam</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 w-24">HM Awal</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 w-24">HM Akhir</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-blue-50/50 text-blue-900 w-24">Wkt Kerja</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 w-24">Solar Awal</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-rose-50/50 text-rose-800 w-24">Pakai</th>
+                  <th class="py-1.5 px-2.5 text-right border-r border-slate-200 bg-emerald-50/50 text-emerald-800 w-24">Isi</th>
+                  <th class="py-1.5 px-2.5 text-right font-black bg-amber-50/50 text-amber-900 w-28">Sisa Solar</th>
                 </tr>
               `;
             }
           }
 
+          const parseNum = (val) => {
+            if (val === '-' || val === '' || val === null || val === undefined) return 0;
+            const n = parseFloat(String(val).replace(/,/g, ''));
+            return isNaN(n) ? 0 : n;
+          };
+
+          const formatVal = (val, dec = 1) => {
+            if (val === '-' || val === '' || val === null || val === undefined) return '-';
+            const n = parseFloat(val);
+            if (isNaN(n)) return val;
+            return formatNumber(n, dec);
+          };
+
+          // Kelompokkan data mutasi per hari (tgl_date atau bagian tanggal dari tgl)
+          const groups = {};
+          json.data.forEach(r => {
+            const dKey = r.tgl_date || (r.tgl ? r.tgl.split(' ')[0] : 'Lainnya');
+            if (!groups[dKey]) groups[dKey] = [];
+            groups[dKey].push(r);
+          });
+
+          let grandTotalWkt = 0;
+          let grandTotalPakai = 0;
+          let grandTotalIsi = 0;
           let html = '';
-          json.data.forEach((r, idx) => {
-            const pakaiVal = (r.pakai !== undefined && r.pakai !== null) ? String(r.pakai).trim() : '-';
-            const isiVal = (r.isi !== undefined && r.isi !== null) ? String(r.isi).trim() : '-';
-            const pakaiNum = parseFloat(pakaiVal);
-            const isiNum = parseFloat(isiVal);
-            const pakaiClass = (!isNaN(pakaiNum) && pakaiNum > 0) ? 'text-rose-600 font-bold' : 'text-slate-400';
-            const isiClass = (!isNaN(isiNum) && isiNum > 0) ? 'text-emerald-600 font-bold' : 'text-slate-400';
 
-            const formatVal = (val, dec = 1) => {
-              if (val === '-' || val === '' || val === null || val === undefined) return '-';
-              const n = parseFloat(val);
-              if (isNaN(n)) return val;
-              return formatNumber(n, dec);
-            };
+          Object.entries(groups).forEach(([dKey, rows]) => {
+            let dayWkt = 0;
+            let dayPakai = 0;
+            let dayIsi = 0;
 
+            rows.forEach(r => {
+              const pakaiNum = parseNum(r.pakai);
+              const isiNum = parseNum(r.isi);
+              const wktNum = parseNum(r.wkt_kerja);
+
+              dayWkt += wktNum;
+              dayPakai += pakaiNum;
+              dayIsi += isiNum;
+
+              const pakaiClass = (pakaiNum > 0) ? 'text-rose-600 font-bold' : 'text-slate-400';
+              const isiClass = (isiNum > 0) ? 'text-emerald-600 font-bold' : 'text-slate-400';
+
+              if (isTangki) {
+                const supplyBadge = (r.unit_supply && r.unit_supply !== '-' && r.unit_supply !== '')
+                  ? `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200/80 px-2 py-0.5 rounded text-[10.5px] font-bold font-mono tracking-tight">${r.unit_supply}</span>`
+                  : '<span class="text-slate-400 font-mono">-</span>';
+
+                html += `
+                  <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-1 px-2.5 text-center font-sans font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">${r.tgl}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-600">${formatVal(r.solar_awal, 1)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 ${pakaiClass}">${formatVal(r.pakai, 1)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 ${isiClass}">${formatVal(r.isi, 1)}</td>
+                    <td class="py-1 px-2.5 text-right font-bold text-slate-900 bg-amber-50/30 border-r border-slate-100">${formatVal(r.sisa_solar, 1)}</td>
+                    <td class="py-1 px-2.5 text-left border-r border-slate-100 font-sans text-slate-600 whitespace-nowrap max-w-xs truncate" title="${escapeQuotes(r.note || '')}">${r.note && r.note !== '-' ? r.note : '<span class="text-slate-400 font-mono">-</span>'}</td>
+                    <td class="py-1 px-2.5 text-left font-sans whitespace-nowrap">${supplyBadge}</td>
+                  </tr>
+                `;
+              } else {
+                html += `
+                  <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-1 px-2.5 text-center font-sans font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">${r.tgl}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-700">${formatHM(r.hm)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-700">${formatHM(r.hm_end)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 font-bold ${r.wkt_kerja > 0 ? 'text-blue-700' : 'text-slate-400'}">${formatNumber(r.wkt_kerja, 2)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-600">${formatVal(r.solar_awal, 1)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 ${pakaiClass}">${formatVal(r.pakai, 1)}</td>
+                    <td class="py-1 px-2.5 text-right border-r border-slate-100 ${isiClass}">${formatVal(r.isi, 1)}</td>
+                    <td class="py-1 px-2.5 text-right font-bold text-slate-900 bg-amber-50/30">${formatVal(r.sisa_solar, 1)}</td>
+                  </tr>
+                `;
+              }
+            });
+
+            grandTotalWkt += dayWkt;
+            grandTotalPakai += dayPakai;
+            grandTotalIsi += dayIsi;
+
+            // Baris Subtotal per Hari
             if (isTangki) {
               html += `
-                <tr class="hover:bg-slate-50/80 transition">
-                  <td class="py-1 px-2 text-center text-slate-400 font-sans border-r border-slate-100 text-[10px]">${idx + 1}</td>
-                  <td class="py-1 px-2.5 text-center font-sans font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">${r.tgl}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-600">${formatVal(r.solar_awal, 1)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 ${pakaiClass}">${formatVal(r.pakai, 1)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 ${isiClass}">${formatVal(r.isi, 1)}</td>
-                  <td class="py-1 px-2.5 text-right font-bold text-slate-900 bg-amber-50/30">${formatVal(r.sisa_solar, 1)}</td>
+                <tr class="bg-amber-50/70 font-bold border-y border-amber-200/90 text-slate-800 select-none">
+                  <td class="py-1.5 px-2.5 font-sans border-r border-slate-200 text-center">
+                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-amber-800 bg-amber-200/80 px-2 py-0.5 rounded shadow-2xs">Subtotal</span>
+                  </td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-rose-700 bg-rose-100/60 font-black font-mono">${dayPakai > 0 ? formatNumber(dayPakai, 1) : '-'}</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-emerald-700 bg-emerald-100/60 font-black font-mono">${dayIsi > 0 ? formatNumber(dayIsi, 1) : '-'}</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
+                  <td class="py-1.5 px-2.5 text-left border-r border-slate-200 text-slate-400 font-mono">-</td>
+                  <td class="py-1.5 px-2.5 text-left text-slate-400 font-mono">-</td>
                 </tr>
               `;
             } else {
               html += `
-                <tr class="hover:bg-slate-50/80 transition">
-                  <td class="py-1 px-2 text-center text-slate-400 font-sans border-r border-slate-100 text-[10px]">${idx + 1}</td>
-                  <td class="py-1 px-2.5 text-center font-sans font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">${r.tgl}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-700">${formatHM(r.hm)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-700">${formatHM(r.hm_end)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 font-bold ${r.wkt_kerja > 0 ? 'text-blue-700' : 'text-slate-400'}">${formatNumber(r.wkt_kerja, 2)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 text-slate-600">${formatVal(r.solar_awal, 1)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 ${pakaiClass}">${formatVal(r.pakai, 1)}</td>
-                  <td class="py-1 px-2.5 text-right border-r border-slate-100 ${isiClass}">${formatVal(r.isi, 1)}</td>
-                  <td class="py-1 px-2.5 text-right font-bold text-slate-900 bg-amber-50/30">${formatVal(r.sisa_solar, 1)}</td>
+                <tr class="bg-blue-50/70 font-bold border-y border-blue-200/90 text-slate-800 select-none">
+                  <td class="py-1.5 px-2.5 font-sans border-r border-slate-200 text-center">
+                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-blue-800 bg-blue-200/80 px-2 py-0.5 rounded shadow-2xs">Subtotal</span>
+                  </td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-blue-800 bg-blue-100/60 font-black font-mono">${formatNumber(dayWkt, 2)}</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-rose-700 bg-rose-100/60 font-black font-mono">${dayPakai > 0 ? formatNumber(dayPakai, 1) : '-'}</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-emerald-700 bg-emerald-100/60 font-black font-mono">${dayIsi > 0 ? formatNumber(dayIsi, 1) : '-'}</td>
+                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
                 </tr>
               `;
             }
           });
+
+          // Baris Grand Total Keseluruhan (jika > 1 hari)
+          if (Object.keys(groups).length > 1) {
+            if (isTangki) {
+              html += `
+                <tr class="bg-slate-800 text-white font-extrabold select-none border-t-2 border-slate-900">
+                  <td class="py-2 px-2.5 text-center uppercase tracking-wider text-[10px] border-r border-slate-700">TOTAL 3 HARI</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 font-mono text-slate-400">-</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 text-rose-300 font-black font-mono">${grandTotalPakai > 0 ? formatNumber(grandTotalPakai, 1) : '-'}</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 text-emerald-300 font-black font-mono">${grandTotalIsi > 0 ? formatNumber(grandTotalIsi, 1) : '-'}</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 font-mono text-slate-400">-</td>
+                  <td class="py-2 px-2.5 text-left border-r border-slate-700 font-mono text-slate-400">-</td>
+                  <td class="py-2 px-2.5 text-left font-mono text-slate-400">-</td>
+                </tr>
+              `;
+            } else {
+              html += `
+                <tr class="bg-slate-800 text-white font-extrabold select-none border-t-2 border-slate-900">
+                  <td class="py-2 px-2.5 text-center uppercase tracking-wider text-[10px] border-r border-slate-700">TOTAL 3 HARI</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 font-mono text-slate-400">-</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 font-mono text-slate-400">-</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 text-blue-300 font-black font-mono">${formatNumber(grandTotalWkt, 2)}</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 font-mono text-slate-400">-</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 text-rose-300 font-black font-mono">${grandTotalPakai > 0 ? formatNumber(grandTotalPakai, 1) : '-'}</td>
+                  <td class="py-2 px-2.5 text-right border-r border-slate-700 text-emerald-300 font-black font-mono">${grandTotalIsi > 0 ? formatNumber(grandTotalIsi, 1) : '-'}</td>
+                  <td class="py-2 px-2.5 text-right font-mono text-slate-400">-</td>
+                </tr>
+              `;
+            }
+          }
+
           tbody.innerHTML = html;
         } else {
           empty.classList.remove('hidden');

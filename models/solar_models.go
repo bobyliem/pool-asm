@@ -360,12 +360,15 @@ type InputIsiSolarRequest struct {
 }
 
 type UnitMutasiItem struct {
-	Tgl       string  `gorm:"column:tgl" json:"tgl"`
-	Hm        float64 `gorm:"column:hm" json:"hm"`
-	HmEnd     float64 `gorm:"column:hm_end" json:"hm_end"`
-	WktKerja  float64 `gorm:"column:wkt_kerja" json:"wkt_kerja"`
-	SolarAwal float64 `gorm:"column:solarAwal" json:"solar_awal"`
-	Pakai     string  `gorm:"column:pakai" json:"pakai"`
-	Isi       string  `gorm:"column:isi" json:"isi"`
-	SisaSolar float64 `gorm:"column:sisaSolar" json:"sisa_solar"`
+	TglDate    string  `gorm:"column:tgl_date" json:"tgl_date"`
+	Tgl        string  `gorm:"column:tgl" json:"tgl"`
+	Hm         float64 `gorm:"column:hm" json:"hm"`
+	HmEnd      float64 `gorm:"column:hm_end" json:"hm_end"`
+	WktKerja   float64 `gorm:"column:wkt_kerja" json:"wkt_kerja"`
+	SolarAwal  float64 `gorm:"column:solarAwal" json:"solar_awal"`
+	Pakai      string  `gorm:"column:pakai" json:"pakai"`
+	Isi        string  `gorm:"column:isi" json:"isi"`
+	SisaSolar  float64 `gorm:"column:sisaSolar" json:"sisa_solar"`
+	Note       string  `gorm:"column:note" json:"note"`
+	UnitSupply string  `gorm:"column:unit_supply" json:"unit_supply"`
 }
