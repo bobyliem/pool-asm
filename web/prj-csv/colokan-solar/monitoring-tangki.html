@@ -645,16 +645,19 @@
           <th colspan="4" class="py-1 px-2 border-r border-slate-300 text-center bg-amber-100/70 text-amber-900 font-black tracking-wide">
             Mutasi BBM Tangki
           </th>
+          ${!isCCK ? `
           <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-blue-100/70 text-blue-900 font-black tracking-wide">
             Total Unit Terkait
           </th>
+          ` : ''}
           ${relatedUnits.map(u => {
+            const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
             let h = `
-              <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
+              <th ${isPionInCCK ? '' : 'colspan="2"'} class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
                 ${u}
               </th>
             `;
-            if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+            if (isPionInCCK) {
               h += `
                 <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-indigo-100/80 text-indigo-900 font-black whitespace-nowrap tracking-wide">
                   TOTAL UNIT Non Tangki
@@ -674,19 +677,25 @@
           <th class="py-0.5 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-50/50 whitespace-nowrap w-24">SaldoAkhir</th>
 
           <!-- Total Unit Terkait -->
+          ${!isCCK ? `
           <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-50/40 whitespace-nowrap w-20">Total Isi</th>
           <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-50/40 whitespace-nowrap w-20">Total Pakai</th>
+          ` : ''}
 
           <!-- Per Unit Terkait -->
           ${relatedUnits.map(u => {
-            let sub = `
-              <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-700 whitespace-nowrap w-16">Isi</th>
-              <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-700 whitespace-nowrap w-16">Pakai</th>
-            `;
-            if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
-              sub += `
+            const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
+            let sub = '';
+            if (isPionInCCK) {
+              sub = `
+                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-emerald-700 whitespace-nowrap w-16">Isi</th>
                 <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-50/50 whitespace-nowrap w-20">Total Isi</th>
                 <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-50/50 whitespace-nowrap w-20">Total Pakai</th>
+              `;
+            } else {
+              sub = `
+                <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-700 whitespace-nowrap w-16">Isi</th>
+                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-700 whitespace-nowrap w-16">Pakai</th>
               `;
             }
             return sub;
@@ -697,8 +706,15 @@
 
       // Render Body Rows
       if (!items || items.length === 0) {
-        const extraCol = (isCCK && relatedUnits.some(u => u.toUpperCase() === 'TANGKI-PION')) ? 2 : 0;
-        const totalCol = 8 + (relatedUnits.length * 2) + extraCol;
+        let totalCol = 6;
+        if (!isCCK) totalCol += 2;
+        relatedUnits.forEach(u => {
+          if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+            totalCol += 3;
+          } else {
+            totalCol += 2;
+          }
+        });
         tbody.innerHTML = `
           <tr>
             <td colspan="${totalCol}" class="py-8 text-center text-slate-400 font-medium">
@@ -769,8 +785,10 @@
             <td class="py-0.5 px-2 text-right border-r border-slate-100 ${inClass}">${formatNum(row.isi, 1)}</td>
             <td class="py-0.5 px-2 text-right border-r border-slate-100 ${outClass}">${formatNum(row.pakai, 1)}</td>
             <td class="py-0.5 px-2 text-right border-r border-slate-300 font-bold text-slate-900 bg-blue-50/20">${formatNum(row.saldo_akhir, 1)}</td>
+            ${!isCCK ? `
             <td class="py-0.5 px-2 text-right border-r border-slate-100 ${totIsiClass}" ${totIsiTitle}>${formatNum(row.total_isi_unit, 1)}</td>
             <td class="py-0.5 px-2 text-right border-r border-slate-300 ${totPakaiClass}">${formatNum(row.total_pakai_unit, 1)}</td>
+            ` : ''}
             ${relatedUnits.map(u => {
               const val = row.units_detail?.[u] || { isi: 0, pakai: 0 };
               unitSums[u].isi += (val.isi || 0);
@@ -781,12 +799,13 @@
               const isiClass = val.isi > 0 ? 'font-bold text-emerald-700 bg-emerald-50/20' : 'text-slate-300';
               const pakaiClass = val.pakai > 0 ? 'font-bold text-rose-700 bg-rose-50/20' : 'text-slate-300';
               
-              let cell = `
-                <td class="py-0.5 px-2 text-right border-r border-slate-100 ${isiClass}">${isiText}</td>
-                <td class="py-0.5 px-2 text-right border-r border-slate-300 ${pakaiClass}">${pakaiText}</td>
-              `;
-
-              if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+              const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
+              let cell = '';
+              if (isPionInCCK) {
+                // TANGKI-PION hanya tampilkan data ISI saja, data Pakai dihilangkan
+                cell = `
+                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${isiClass}">${isiText}</td>
+                `;
                 const ntIsiText = nonTangkiIsi > 0 ? formatNum(nonTangkiIsi, 1) : '-';
                 const ntPakaiText = nonTangkiPakai > 0 ? formatNum(nonTangkiPakai, 1) : '-';
                 const ntIsiClass = nonTangkiIsi > 0 ? 'font-bold text-emerald-800 bg-indigo-50/60' : 'text-slate-300 bg-indigo-50/30';
@@ -795,6 +814,11 @@
                 cell += `
                   <td class="py-0.5 px-2 text-right border-r border-slate-100 ${ntIsiClass} font-mono">${ntIsiText}</td>
                   <td class="py-0.5 px-2 text-right border-r border-slate-300 ${ntPakaiClass} font-mono">${ntPakaiText}</td>
+                `;
+              } else {
+                cell = `
+                  <td class="py-0.5 px-2 text-right border-r border-slate-100 ${isiClass}">${isiText}</td>
+                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${pakaiClass}">${pakaiText}</td>
                 `;
               }
               return cell;
@@ -821,17 +845,24 @@
             <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/60 font-mono">${formatNum(sumIn, 1)}</td>
             <td class="py-1 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-100/60 font-mono">${formatNum(sumOut, 1)}</td>
             <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-100/40 font-mono">-</td>
+            ${!isCCK ? `
             <td class="py-1 px-2 text-right border-r border-slate-200 ${sumTotalIsiClass}" ${sumTotalIsiTitle}>${formatNum(sumTotalIsi, 1)}</td>
             <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/60 font-mono">${formatNum(sumTotalPakai, 1)}</td>
+            ` : ''}
             ${relatedUnits.map(u => {
-              let fCell = `
-                <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
-                <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
-              `;
-              if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
-                fCell += `
+              const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
+              let fCell = '';
+              if (isPionInCCK) {
+                // TANGKI-PION hanya tampilkan total ISI saja di footer
+                fCell = `
+                  <td class="py-1 px-2 text-right border-r border-slate-300 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
                   <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiIsi, 1)}</td>
                   <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiPakai, 1)}</td>
+                `;
+              } else {
+                fCell = `
+                  <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
+                  <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
                 `;
               }
               return fCell;
