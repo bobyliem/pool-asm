@@ -1043,10 +1043,12 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		_ = r.db.Raw(`
 			SELECT COALESCE(DATE_FORMAT(tgl, '%Y-%m-%d'), '') as tgl,
 			       unit,
-			       ROUND(COALESCE(isi, 0), 1) as isi,
-			       ROUND(COALESCE(pakai, 0), 1) as pakai
-			FROM dt_solar_summary
+			       ROUND(COALESCE(SUM(CASE WHEN isi > 0 THEN isi ELSE 0 END), 0), 1) as isi,
+			       ROUND(COALESCE(SUM(CASE WHEN isi < 0 THEN -isi ELSE 0 END), 0), 1) as pakai
+			FROM dt_solar_his
 			WHERE unit IN (?) AND tgl IN (?)
+			  AND (note IS NULL OR UPPER(TRIM(note)) NOT LIKE '%ADJ%')
+			GROUP BY tgl, unit
 		`, relatedUnits, tglList).Scan(&unitRows).Error
 
 		// Buat lookup map: dateUnitMap[tgl][unit] = UnitIsiPakai
@@ -1653,27 +1655,34 @@ func (r *solarRepository) GetUnitMutasi3Hari(unit string) ([]models.UnitMutasiIt
 	var query string
 	if isTangki {
 		query = `
-			SELECT CONCAT(DATE_FORMAT(tgl, '%d-%b-%Y'), ' ', LPAD(jam,2,0), ':00') AS tgl
-				, awal AS solarAwal
-				, CASE WHEN isi < 0 THEN ROUND(isi*-1,3) WHEN isi = 0 THEN '-' ELSE 0 END AS pakai
-				, CASE WHEN isi > 0 THEN isi WHEN isi = 0 THEN '-' ELSE 0 END AS isi
-				, akhir AS sisaSolar
-			FROM dt_solar_his
-			WHERE unit = ? AND tgl >= (SELECT COALESCE(MAX(tgl), CURDATE()) FROM dt_solar_his WHERE unit = ?) - INTERVAL 2 DAY
-			ORDER BY unit, tgl, jam, id
+			SELECT DATE_FORMAT(h.tgl, '%d-%b-%Y') AS tgl_date
+				, CONCAT(DATE_FORMAT(h.tgl, '%d-%b-%Y'), ' ', LPAD(h.jam,2,0), ':00') AS tgl
+				, COALESCE(u.unit, '-') AS unit_supply
+				, COALESCE(h.note, '-') AS note
+				, h.awal AS solarAwal
+				, CASE WHEN h.isi < 0 THEN ROUND(h.isi*-1,3) WHEN h.isi = 0 THEN '-' ELSE 0 END AS pakai
+				, CASE WHEN h.isi > 0 THEN h.isi WHEN h.isi = 0 THEN '-' ELSE 0 END AS isi
+				, h.akhir AS sisaSolar
+			FROM dt_solar_his h
+			LEFT JOIN dt_solar_unit u ON h.reff_id = u.id
+			WHERE h.unit = ? AND h.tgl >= (SELECT COALESCE(MAX(tgl), CURDATE()) FROM dt_solar_his WHERE unit = ?) - INTERVAL 2 DAY
+			ORDER BY h.tgl ASC, h.jam ASC, h.id ASC
 		`
 	} else {
 		query = `
-			SELECT CONCAT(DATE_FORMAT(tgl, '%d-%b-%Y'), ' ', LPAD(jam,2,0), ':00') AS tgl
-				, hm, hm_end
-				, ROUND(hm_end-hm,2) AS wkt_kerja
-				, awal AS solarAwal
-				, CASE WHEN isi < 0 THEN ROUND(isi*-1,3) WHEN isi = 0 THEN '-' ELSE 0 END AS pakai
-				, CASE WHEN isi > 0 THEN isi WHEN isi = 0 THEN '-' ELSE 0 END AS isi
-				, akhir AS sisaSolar
-			FROM dt_solar_his
-			WHERE unit = ? AND tgl >= (SELECT COALESCE(MAX(tgl), CURDATE()) FROM dt_solar_his WHERE unit = ?) - INTERVAL 2 DAY
-			ORDER BY unit, tgl, jam, id
+			SELECT DATE_FORMAT(h.tgl, '%d-%b-%Y') AS tgl_date
+				, CONCAT(DATE_FORMAT(h.tgl, '%d-%b-%Y'), ' ', LPAD(h.jam,2,0), ':00') AS tgl
+				, h.hm, h.hm_end
+				, ROUND(h.hm_end-h.hm,2) AS wkt_kerja
+				, h.awal AS solarAwal
+				, CASE WHEN h.isi < 0 THEN ROUND(h.isi*-1,3) WHEN h.isi = 0 THEN '-' ELSE 0 END AS pakai
+				, CASE WHEN h.isi > 0 THEN h.isi WHEN h.isi = 0 THEN '-' ELSE 0 END AS isi
+				, h.akhir AS sisaSolar
+				, COALESCE(h.note, '-') AS note
+				, '' AS unit_supply
+			FROM dt_solar_his h
+			WHERE h.unit = ? AND h.tgl >= (SELECT COALESCE(MAX(tgl), CURDATE()) FROM dt_solar_his WHERE unit = ?) - INTERVAL 2 DAY
+			ORDER BY h.tgl ASC, h.jam ASC, h.id ASC
 		`
 	}
 
