@@ -2,7 +2,6 @@ package whatsapp
 
 import (
 	"context"
-	"asm/repository"
 	"sort"
 	"database/sql"
 	"fmt"
@@ -588,160 +587,69 @@ type pendingSiteData struct {
 	totalUnits int
 }
 
+// HandleCommandLaporanSolarPagi: /laporansolarpagi
+func HandleCommandLaporanSolarPagi(db *gorm.DB) string {
+	if db == nil {
+		return "⚠️ Database tidak terhubung."
+	}
+
+	type SolarUnitReport struct {
+		Area string `gorm:"column:area"`
+		Unit string `gorm:"column:unit"`
+		Icon string `gorm:"column:icon"`
+	}
+
+	query := `SELECT u.area, u.unit, CASE WHEN dt.unit IS NULL THEN 'icon_silangmerah' ELSE 'icon_centanghijau' END AS icon
+FROM dt_solar_unit u
+LEFT JOIN (SELECT unit FROM dt_solar_autowa WHERE DATE(in_wa) = CURDATE() AND HOUR(in_wa) < 12 GROUP BY unit) AS dt ON u.unit = dt.unit
+WHERE u.aktif = 1 AND u.tangki = 'No'
+ORDER BY CASE WHEN UPPER(u.area) LIKE '%CICANGKAL%' THEN 1 WHEN UPPER(u.area) LIKE '%PION%' THEN 2 ELSE 3 END, u.unit ASC;`
+
+	var results []SolarUnitReport
+	if err := db.Raw(query).Scan(&results).Error; err != nil {
+		return fmt.Sprintf("⚠️ Gagal memuat laporan pagi solar: %v", err)
+	}
+
+	if len(results) == 0 {
+		return "⚠️ Data unit solar tidak ditemukan."
+	}
+
+	areaOrder := []string{}
+	areaMap := make(map[string][]SolarUnitReport)
+
+	for _, item := range results {
+		areaKey := strings.TrimSpace(item.Area)
+		if _, exists := areaMap[areaKey]; !exists {
+			areaOrder = append(areaOrder, areaKey)
+		}
+		areaMap[areaKey] = append(areaMap[areaKey], item)
+	}
+
+	var sb strings.Builder
+	sb.WriteString("*LAPORAN PAGI*\n\n")
+
+	for i, area := range areaOrder {
+		units := areaMap[area]
+		sb.WriteString(fmt.Sprintf("STATUS LAPORAN Unit %s:\n==========\n", strings.ToUpper(area)))
+		for _, u := range units {
+			iconStr := "❌"
+			if u.Icon == "icon_centanghijau" || strings.Contains(u.Icon, "centang") || strings.Contains(u.Icon, "hijau") {
+				iconStr = "✅"
+			}
+			sb.WriteString(fmt.Sprintf("%s %s\n", u.Unit, iconStr))
+		}
+		if i < len(areaOrder)-1 {
+			sb.WriteString("----------\n")
+		}
+	}
+
+	return strings.TrimSpace(sb.String())
+}
+
 // HandleCommandPendingHarian: /pendingharian
-// Menampilkan rekap unit dari data row http://localhost:8080/prj-csv/spk-per-cust yang berwarna kuning (SPK Belum Close)
+// Menampilkan rekap unit pending dengan format sama seperti /pendingharian2 (Union imp_service_order dan imp_visitor).
 func HandleCommandPendingHarian(db *gorm.DB) string {
-	repo := repository.NewCsvSpkRepository(db)
-	today := time.Now().Format("2006-01-02")
-
-	items, err := repo.GetSpkPerCust("ALL", "ALL", "ALL", today, today)
-	if err != nil {
-		return "❌ Gagal mengambil data SPK pending: " + err.Error()
-	}
-
-	// 1. Dapatkan update time terakhir dari log_imp (atau current time)
-	var lastUpdate string
-	_ = db.Raw("SELECT DATE_FORMAT(MAX(finished), '%d-%b-%y %H:%i') FROM log_imp").Scan(&lastUpdate)
-	if lastUpdate == "" {
-		lastUpdate = time.Now().Format("02-Jan-06 15:04")
-	}
-
-	// 4 Area Standar
-	standardSites := []string{"CICANGKAL", "CICANGKAL (SAR)", "CILEGON", "LAMPUNG"}
-
-	siteOrder := make([]string, 0)
-	siteSeen := make(map[string]bool)
-
-	for _, s := range standardSites {
-		siteOrder = append(siteOrder, s)
-		siteSeen[s] = true
-	}
-
-	siteMap := make(map[string]*pendingSiteData)
-	for _, s := range siteOrder {
-		siteMap[s] = &pendingSiteData{
-			name:       s,
-			catOrder:   make([]string, 0),
-			categories: make(map[string][]string),
-			totalUnits: 0,
-		}
-	}
-
-	grandTotal := 0
-
-	for _, item := range items {
-		// Filter HANYA baris warna KUNING di http://localhost:8080/prj-csv/spk-per-cust (!isClosed)
-		isClosed := item.CloseSpk != nil && *item.CloseSpk != "" && *item.CloseSpk != "-"
-		if isClosed {
-			continue
-		}
-
-		siteName := strings.ToUpper(strings.TrimSpace(item.Site))
-		if siteName == "" {
-			siteName = "LAIN-LAIN"
-		}
-
-		if !siteSeen[siteName] {
-			siteSeen[siteName] = true
-			siteOrder = append(siteOrder, siteName)
-			siteMap[siteName] = &pendingSiteData{
-				name:       siteName,
-				catOrder:   make([]string, 0),
-				categories: make(map[string][]string),
-				totalUnits: 0,
-			}
-		}
-
-		catName := strings.ToUpper(strings.TrimSpace(item.Kategori))
-		if catName == "" {
-			catName = "OTHERS"
-		}
-
-		sData := siteMap[siteName]
-		if _, exists := sData.categories[catName]; !exists {
-			sData.catOrder = append(sData.catOrder, catName)
-			sData.categories[catName] = make([]string, 0)
-		}
-
-		unitName := strings.TrimSpace(item.Nopol)
-		if unitName == "" || unitName == "-" {
-			unitName = strings.TrimSpace(item.Cabin)
-		}
-		if unitName == "" {
-			unitName = item.Spk
-		}
-		if strings.HasPrefix(strings.ToUpper(unitName), "KABIN LOHAN") {
-			unitName = "KABIN LOHAN"
-		}
-
-		catatan := ""
-		if item.Catatan != nil {
-			catatan = *item.Catatan
-		}
-
-		isPending := strings.Contains(siteName, "SAR") ||
-			strings.Contains(strings.ToUpper(catatan), "PENDING")
-
-		if isPending {
-			unitName += " (PENDING)"
-		}
-
-		sData.categories[catName] = append(sData.categories[catName], unitName)
-		sData.totalUnits++
-		grandTotal++
-	}
-
-	// Prioritas urutan kategori agar konsisten (Perbaikan, Asuransi, Ban, Storing, Others)
-	catPriority := map[string]int{
-		"PERBAIKAN": 1,
-		"ASURANSI":  2,
-		"BAN":       3,
-		"STORING":   4,
-		"OTHERS":    5,
-	}
-
-	for _, sData := range siteMap {
-		sort.SliceStable(sData.catOrder, func(i, j int) bool {
-			p1 := 99
-			p2 := 99
-			if p, ok := catPriority[sData.catOrder[i]]; ok {
-				p1 = p
-			}
-			if p, ok := catPriority[sData.catOrder[j]]; ok {
-				p2 = p
-			}
-			if p1 != p2 {
-				return p1 < p2
-			}
-			return sData.catOrder[i] < sData.catOrder[j]
-		})
-	}
-
-	var output strings.Builder
-	output.WriteString(fmt.Sprintf("SPK BELUM CLOSE (%d UNIT)\n", grandTotal))
-	output.WriteString(fmt.Sprintf("Update: %s\n\n", lastUpdate))
-
-	for i, sName := range siteOrder {
-		sData := siteMap[sName]
-		output.WriteString(fmt.Sprintf("*%s: %d UNIT*\n", sName, sData.totalUnits))
-
-		if sData.totalUnits > 0 {
-			for _, cName := range sData.catOrder {
-				units := sData.categories[cName]
-				output.WriteString(fmt.Sprintf("%s: %d UNIT\n", cName, len(units)))
-				for uIdx, u := range units {
-					output.WriteString(fmt.Sprintf("%d. %s \n", uIdx+1, u))
-				}
-				output.WriteString("\n")
-			}
-		} else {
-			if i < len(siteOrder)-1 {
-				output.WriteString("\n")
-			}
-		}
-	}
-
-	return strings.TrimSpace(output.String())
+	return HandleCommandPendingHarian2(db)
 }
 
 // HandleCommandPendingHarian2: /pendingharian2
@@ -1119,7 +1027,10 @@ Berikut perintah yang tersedia:
 9. */registrasi*
    Mendaftar untuk aktivasi penggunaan bot WA AutoResponse.
 
-10. */help*
+10. */laporansolarpagi*
+   Mengecek status laporan pengisian solar pagi hari per unit & area (Cicangkal & Pion).
+
+11. */help*
    Menampilkan daftar menu bantuan ini.`
 }
 

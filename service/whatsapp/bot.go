@@ -455,6 +455,11 @@ func (b *WhatsAppBot) GetPendingHarianMessage() string {
 	return HandleCommandPendingHarian(b.dbCsv)
 }
 
+// GetLaporanSolarPagiMessage menghasilkan pesan rekap status laporan solar pagi hari
+func (b *WhatsAppBot) GetLaporanSolarPagiMessage() string {
+	return HandleCommandLaporanSolarPagi(b.dbCsv)
+}
+
 // extractMessageBody mengekstrak isi teks pesan dari berbagai wrapper pesan whatsmeow (termasuk caption gambar/foto, video, dokumen, maupun disappearing / ephemeral message)
 func extractMessageBody(msg *waProto.Message) string {
 	if msg == nil {
@@ -684,6 +689,7 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 		"/omset": true, "/omsetpending": true, "/infolelang": true,
 		"/updatelelang": true, "/pendingharian": true, "/pendingharian2": true, "/tarikdata": true, "/sync": true,
 		"/help": true, "/bantuan": true, "/helpadmin": true, "/bantuanadmin": true,
+		"/laporansolarpagi": true, "/laporanpagisolar": true,
 	}
 
 	if protectedCommands[command] {
@@ -733,6 +739,9 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 	case "/pendingharian2":
 		b.autoTriggerSync()
 		reply = HandleCommandPendingHarian2(b.dbCsv)
+
+	case "/laporansolarpagi", "/laporanpagisolar":
+		reply = HandleCommandLaporanSolarPagi(b.dbCsv)
 
 	case "/registrasi":
 		reply = HandleCommandRegistrasi(b.dbCsv, b, senderJID, senderPhone, parameter)

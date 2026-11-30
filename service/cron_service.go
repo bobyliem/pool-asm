@@ -18,6 +18,7 @@ import (
 type WhatsAppNotifier interface {
 	SendMessage(recipientPhone, text string) error
 	GetPendingHarianMessage() string
+	GetLaporanSolarPagiMessage() string
 }
 
 type CronService interface {
@@ -586,61 +587,13 @@ func (s *cronService) syncLaporanPagiRecipient() {
 }
 
 func (s *cronService) executeLaporanPagiSolar(cronJobID int) (bool, int, string) {
-	// 1. Ambil data status laporan unit dari dt_solar_unit & dt_solar_autowa
-	type SolarUnitReport struct {
-		Area string `gorm:"column:area"`
-		Unit string `gorm:"column:unit"`
-		Icon string `gorm:"column:icon"`
+	// 1. Ambil format pesan laporan pagi solar dari WhatsAppBot
+	msgText := s.waNotifier.GetLaporanSolarPagiMessage()
+	if strings.TrimSpace(msgText) == "" || strings.HasPrefix(msgText, "⚠️") {
+		return false, 0, "Gagal generate pesan laporan pagi solar: " + msgText
 	}
 
-	query := `SELECT u.area, u.unit, CASE WHEN dt.unit IS NULL THEN 'icon_silangmerah' ELSE 'icon_centanghijau' END AS icon
-FROM dt_solar_unit u
-LEFT JOIN (SELECT unit FROM dt_solar_autowa WHERE DATE(in_wa) = CURDATE() AND HOUR(in_wa) < 12 GROUP BY unit) AS dt ON u.unit = dt.unit
-WHERE u.aktif = 1 AND u.tangki = 'No'
-ORDER BY CASE WHEN UPPER(u.area) LIKE '%CICANGKAL%' THEN 1 WHEN UPPER(u.area) LIKE '%PION%' THEN 2 ELSE 3 END, u.unit ASC;`
-
-	var results []SolarUnitReport
-	if err := s.db.Raw(query).Scan(&results).Error; err != nil {
-		return false, 0, fmt.Sprintf("Gagal query laporan pagi solar: %v", err)
-	}
-
-	if len(results) == 0 {
-		return false, 0, "Data unit dt_solar_unit tidak ditemukan"
-	}
-
-	// 2. Format pesan sesuai template
-	areaOrder := []string{}
-	areaMap := make(map[string][]SolarUnitReport)
-
-	for _, item := range results {
-		areaKey := strings.TrimSpace(item.Area)
-		if _, exists := areaMap[areaKey]; !exists {
-			areaOrder = append(areaOrder, areaKey)
-		}
-		areaMap[areaKey] = append(areaMap[areaKey], item)
-	}
-
-	var sb strings.Builder
-	sb.WriteString("*LAPORAN PAGI*\n\n")
-
-	for i, area := range areaOrder {
-		units := areaMap[area]
-		sb.WriteString(fmt.Sprintf("STATUS LAPORAN Unit %s:\n==========\n", strings.ToUpper(area)))
-		for _, u := range units {
-			iconStr := "❌"
-			if u.Icon == "icon_centanghijau" || strings.Contains(u.Icon, "centang") || strings.Contains(u.Icon, "hijau") {
-				iconStr = "✅"
-			}
-			sb.WriteString(fmt.Sprintf("%s %s\n", u.Unit, iconStr))
-		}
-		if i < len(areaOrder)-1 {
-			sb.WriteString("----------\n")
-		}
-	}
-
-	msgText := strings.TrimSpace(sb.String())
-
-	// 3. Query tujuan pengiriman dari wa_schedule_recipients berdasarkan cron_id
+	// 2. Query tujuan pengiriman dari wa_schedule_recipients berdasarkan cron_id
 	var recipients []struct {
 		ID            int    `gorm:"column:id"`
 		ChatID        string `gorm:"column:chat_id"`
@@ -703,7 +656,7 @@ ORDER BY CASE WHEN UPPER(u.area) LIKE '%CICANGKAL%' THEN 1 WHEN UPPER(u.area) LI
 		return true, sentCount, fmt.Sprintf("Terkirim ke %d grup/nomor, sebagian gagal: %s", sentCount, strings.Join(failedList, ", "))
 	}
 
-	return true, sentCount, fmt.Sprintf("Laporan Pagi Solar (%d unit) berhasil dikirim ke %d target WhatsApp", len(results), sentCount)
+	return true, sentCount, fmt.Sprintf("Laporan Pagi Solar berhasil dikirim ke %d target WhatsApp", sentCount)
 }
 
 func (s *cronService) sendWhatsAppReport(jobNama string, startTime, finishTime time.Time, durationSec int, status string, jml int, message string) {
