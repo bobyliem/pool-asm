@@ -123,6 +123,14 @@ func (s *cronService) seedDefaultJobs() {
 			NotifyWA: 0,
 		},
 		{
+			JobKey:   "laporan_sore_solar",
+			Nama:     "CRON - Laporan Sore Solar",
+			Desc:     "Laporan status pengisian solar unit sore hari (Cicangkal & Pion)",
+			CronExpr: "0 18 * * *",
+			IsActive: 1,
+			NotifyWA: 0,
+		},
+		{
 			JobKey:   "wa_schedule_reminder",
 			Nama:     "CRON - WA Schedule Reminder",
 			Desc:     "Memeriksa dan mengirim pesan pengingat WhatsApp sesuai jadwal dan template",
@@ -407,6 +415,14 @@ func (s *cronService) executeJob(jobKey string) {
 			success, jml, resultMsg = s.executeLaporanPagiSolar(job.ID)
 		}
 
+	case "laporan_sore_solar":
+		if s.waNotifier == nil {
+			success = false
+			resultMsg = "WhatsApp Bot belum diinisialisasi"
+		} else {
+			success, jml, resultMsg = s.executeLaporanSoreSolar(job.ID)
+		}
+
 	case "wa_pending_harian":
 		if s.waNotifier == nil {
 			success = false
@@ -585,6 +601,15 @@ func (s *cronService) syncLaporanPagiRecipient() {
 			log.Printf("🔗 [CronService] wa_schedule_recipients id=1 terhubung ke cron_id=%d (CRON - Laporan Pagi Solar)", pagiJob.ID)
 		}
 	}
+
+	var soreJob models.CronJob
+	if err := s.db.Where("job_key = ?", "laporan_sore_solar").First(&soreJob).Error; err == nil {
+		if errUpd := s.db.Exec("UPDATE wa_schedule_recipients SET cron_id = ? WHERE id = 2", soreJob.ID).Error; errUpd != nil {
+			log.Printf("[CronService] Warning update wa_schedule_recipients cron_id (id=2): %v", errUpd)
+		} else {
+			log.Printf("🔗 [CronService] wa_schedule_recipients id=2 terhubung ke cron_id=%d (CRON - Laporan Sore Solar)", soreJob.ID)
+		}
+	}
 }
 
 func (s *cronService) executeLaporanPagiSolar(cronJobID int) (bool, int, string) {
@@ -658,6 +683,79 @@ func (s *cronService) executeLaporanPagiSolar(cronJobID int) (bool, int, string)
 	}
 
 	return true, sentCount, fmt.Sprintf("Laporan Pagi Solar berhasil dikirim ke %d target WhatsApp", sentCount)
+}
+
+func (s *cronService) executeLaporanSoreSolar(cronJobID int) (bool, int, string) {
+	// 1. Ambil format pesan laporan sore solar dari WhatsAppBot
+	msgText := s.waNotifier.GetLaporanSolarSoreMessage()
+	if strings.TrimSpace(msgText) == "" || strings.HasPrefix(msgText, "⚠️") {
+		return false, 0, "Gagal generate pesan laporan sore solar: " + msgText
+	}
+
+	// 2. Query tujuan pengiriman dari wa_schedule_recipients berdasarkan cron_id
+	var recipients []struct {
+		ID            int    `gorm:"column:id"`
+		ChatID        string `gorm:"column:chat_id"`
+		RecipientName string `gorm:"column:recipient_name"`
+	}
+
+	err := s.db.Table("wa_schedule_recipients").
+		Select("id, chat_id, recipient_name").
+		Where("cron_id = ? AND is_active = 1", cronJobID).
+		Find(&recipients).Error
+
+	if err != nil {
+		return false, 0, fmt.Sprintf("Gagal query wa_schedule_recipients: %v", err)
+	}
+
+	// Fallback jika belum terisi cron_id, ambil wa_schedule_recipients id=2 dan update
+	if len(recipients) == 0 {
+		var fallbackRecipient struct {
+			ID            int    `gorm:"column:id"`
+			ChatID        string `gorm:"column:chat_id"`
+			RecipientName string `gorm:"column:recipient_name"`
+		}
+		if errF := s.db.Table("wa_schedule_recipients").
+			Select("id, chat_id, recipient_name").
+			Where("id = 2 AND is_active = 1").
+			First(&fallbackRecipient).Error; errF == nil && strings.TrimSpace(fallbackRecipient.ChatID) != "" {
+			recipients = append(recipients, fallbackRecipient)
+			s.db.Exec("UPDATE wa_schedule_recipients SET cron_id = ? WHERE id = 2", cronJobID)
+		}
+	}
+
+	if len(recipients) == 0 {
+		return false, 0, fmt.Sprintf("Tidak ada target chat_id aktif di wa_schedule_recipients untuk cron_id = %d", cronJobID)
+	}
+
+	// 3. Kirim pesan ke seluruh chat_id yang terdaftar
+	sentCount := 0
+	var failedList []string
+
+	for _, r := range recipients {
+		target := strings.TrimSpace(r.ChatID)
+		if target == "" {
+			continue
+		}
+
+		if err := s.waNotifier.SendMessage(target, msgText); err != nil {
+			log.Printf("[CronService] Gagal kirim Laporan Sore Solar ke %s (%s): %v", r.RecipientName, target, err)
+			failedList = append(failedList, fmt.Sprintf("%s (%v)", target, err))
+		} else {
+			sentCount++
+			log.Printf("📨 [CronService] Berhasil kirim Laporan Sore Solar ke %s (%s)", r.RecipientName, target)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+
+	if len(failedList) > 0 {
+		if sentCount == 0 {
+			return false, 0, fmt.Sprintf("Gagal kirim ke semua penerima (%s)", strings.Join(failedList, ", "))
+		}
+		return true, sentCount, fmt.Sprintf("Terkirim ke %d grup/nomor, sebagian gagal: %s", sentCount, strings.Join(failedList, ", "))
+	}
+
+	return true, sentCount, fmt.Sprintf("Laporan Sore Solar berhasil dikirim ke %d target WhatsApp", sentCount)
 }
 
 func (s *cronService) sendWhatsAppReport(jobNama string, startTime, finishTime time.Time, durationSec int, status string, jml int, message string) {
