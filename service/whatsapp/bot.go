@@ -460,6 +460,11 @@ func (b *WhatsAppBot) GetLaporanSolarPagiMessage() string {
 	return HandleCommandLaporanSolarPagi(b.dbCsv)
 }
 
+// GetLaporanSolarSoreMessage menghasilkan pesan rekap status laporan solar sore hari
+func (b *WhatsAppBot) GetLaporanSolarSoreMessage() string {
+	return HandleCommandLaporanSolarSore(b.dbCsv)
+}
+
 // extractMessageBody mengekstrak isi teks pesan dari berbagai wrapper pesan whatsmeow (termasuk caption gambar/foto, video, dokumen, maupun disappearing / ephemeral message)
 func extractMessageBody(msg *waProto.Message) string {
 	if msg == nil {
@@ -690,6 +695,7 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 		"/updatelelang": true, "/pendingharian": true, "/pendingharian2": true, "/tarikdata": true, "/sync": true,
 		"/help": true, "/bantuan": true, "/helpadmin": true, "/bantuanadmin": true,
 		"/laporansolarpagi": true, "/laporanpagisolar": true,
+		"/laporansolarsore": true, "/laporansoresolar": true,
 	}
 
 	if protectedCommands[command] {
@@ -742,6 +748,9 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 
 	case "/laporansolarpagi", "/laporanpagisolar":
 		reply = HandleCommandLaporanSolarPagi(b.dbCsv)
+
+	case "/laporansolarsore", "/laporansoresolar":
+		reply = HandleCommandLaporanSolarSore(b.dbCsv)
 
 	case "/registrasi":
 		reply = HandleCommandRegistrasi(b.dbCsv, b, senderJID, senderPhone, parameter)

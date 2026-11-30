@@ -19,6 +19,7 @@ type WhatsAppNotifier interface {
 	SendMessage(recipientPhone, text string) error
 	GetPendingHarianMessage() string
 	GetLaporanSolarPagiMessage() string
+	GetLaporanSolarSoreMessage() string
 }
 
 type CronService interface {

@@ -646,6 +646,65 @@ ORDER BY CASE WHEN UPPER(u.area) LIKE '%CICANGKAL%' THEN 1 WHEN UPPER(u.area) LI
 	return strings.TrimSpace(sb.String())
 }
 
+// HandleCommandLaporanSolarSore: /laporansolarsore
+func HandleCommandLaporanSolarSore(db *gorm.DB) string {
+	if db == nil {
+		return "⚠️ Database tidak terhubung."
+	}
+
+	type SolarUnitReport struct {
+		Area string `gorm:"column:area"`
+		Unit string `gorm:"column:unit"`
+		Icon string `gorm:"column:icon"`
+	}
+
+	query := `SELECT u.area, u.unit, CASE WHEN dt.unit IS NULL THEN 'icon_silangmerah' ELSE 'icon_centanghijau' END AS icon
+FROM dt_solar_unit u
+LEFT JOIN(SELECT unit FROM dt_solar_autowa WHERE DATE(in_wa) = CURDATE() AND HOUR(in_wa) BETWEEN 16 AND 18 GROUP BY unit)AS dt ON u.unit = dt.unit
+WHERE u.aktif = 1 AND u.tangki = 'No'
+ORDER BY CASE WHEN UPPER(u.area) LIKE '%CICANGKAL%' THEN 1 WHEN UPPER(u.area) LIKE '%PION%' THEN 2 ELSE 3 END, u.unit ASC;`
+
+	var results []SolarUnitReport
+	if err := db.Raw(query).Scan(&results).Error; err != nil {
+		return fmt.Sprintf("⚠️ Gagal memuat laporan sore solar: %v", err)
+	}
+
+	if len(results) == 0 {
+		return "⚠️ Data unit solar tidak ditemukan."
+	}
+
+	areaOrder := []string{}
+	areaMap := make(map[string][]SolarUnitReport)
+
+	for _, item := range results {
+		areaKey := strings.TrimSpace(item.Area)
+		if _, exists := areaMap[areaKey]; !exists {
+			areaOrder = append(areaOrder, areaKey)
+		}
+		areaMap[areaKey] = append(areaMap[areaKey], item)
+	}
+
+	var sb strings.Builder
+	sb.WriteString("*LAPORAN SORE*\n\n")
+
+	for i, area := range areaOrder {
+		units := areaMap[area]
+		sb.WriteString(fmt.Sprintf("STATUS LAPORAN Unit %s:\n==========\n", strings.ToUpper(area)))
+		for _, u := range units {
+			iconStr := "❌"
+			if u.Icon == "icon_centanghijau" || strings.Contains(u.Icon, "centang") || strings.Contains(u.Icon, "hijau") {
+				iconStr = "✅"
+			}
+			sb.WriteString(fmt.Sprintf("%s %s\n", u.Unit, iconStr))
+		}
+		if i < len(areaOrder)-1 {
+			sb.WriteString("----------\n")
+		}
+	}
+
+	return strings.TrimSpace(sb.String())
+}
+
 // HandleCommandPendingHarian: /pendingharian
 // Menampilkan rekap unit pending dengan format sama seperti /pendingharian2 (Union imp_service_order dan imp_visitor).
 func HandleCommandPendingHarian(db *gorm.DB) string {
@@ -1030,7 +1089,10 @@ Berikut perintah yang tersedia:
 10. */laporansolarpagi*
    Mengecek status laporan pengisian solar pagi hari per unit & area (Cicangkal & Pion).
 
-11. */help*
+11. */laporansolarsore*
+   Mengecek status laporan pengisian solar sore hari per unit & area (Cicangkal & Pion).
+
+12. */help*
    Menampilkan daftar menu bantuan ini.`
 }
 
