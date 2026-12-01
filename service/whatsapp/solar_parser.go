@@ -106,9 +106,39 @@ func loadSolarUnits(db *gorm.DB) []SolarUnit {
 
 // ==================== BLOCK SPLITTING ====================
 
+// cleanInvisibleChars removes zero-width spaces, BOM, directional marks, etc.
+func cleanInvisibleChars(s string) string {
+	replacer := strings.NewReplacer(
+		"\u200b", "",
+		"\u200c", "",
+		"\u200d", "",
+		"\u200e", "",
+		"\u200f", "",
+		"\ufeff", "",
+		"\u00a0", " ",
+	)
+	return replacer.Replace(s)
+}
+
+// stripLeadingSymbols removes leading bullets, dots, asterisks, dashes, and whitespace from a line
+func stripLeadingSymbols(line string) string {
+	cleaned := cleanInvisibleChars(line)
+	return strings.TrimLeft(cleaned, " \t.*-_•>")
+}
+
+// hasReportFields checks if lines contain basic solar report indicators (for headerless blocks)
+func hasReportFields(lines []string) bool {
+	joined := strings.ToLower(strings.Join(lines, "\n"))
+	hasUnitOrCompact := strings.Contains(joined, "unit") ||
+		regexp.MustCompile(`\d{2}/\d{3}/\d+/cm`).MatchString(joined)
+	hasDateOrHm := strings.Contains(joined, "tgl") || strings.Contains(joined, "tanggal") || strings.Contains(joined, "hm")
+	return hasUnitOrCompact && hasDateOrHm
+}
+
 // splitReportBlocks splits a large WA text into individual report blocks
 func splitReportBlocks(text string) []string {
-	// Normalize line endings
+	// Normalize line endings and invisible WA copy-paste characters
+	text = cleanInvisibleChars(text)
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 
@@ -116,6 +146,7 @@ func splitReportBlocks(text string) []string {
 
 	var blocks []string
 	var currentBlock []string
+	seenHeader := false
 
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -128,8 +159,12 @@ func splitReportBlocks(text string) []string {
 		// Check if this line starts a new block
 		if isBlockStart(trimmed) {
 			if len(currentBlock) > 0 {
-				blocks = append(blocks, strings.Join(currentBlock, "\n"))
+				// Abaikan teks pembuka sebelum "Laporan solar" pertama jika bukan isi laporan (misal salam/judul)
+				if seenHeader || hasReportFields(currentBlock) {
+					blocks = append(blocks, strings.Join(currentBlock, "\n"))
+				}
 			}
+			seenHeader = true
 			currentBlock = []string{trimmed}
 		} else {
 			currentBlock = append(currentBlock, trimmed)
@@ -269,16 +304,14 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 // extractUnit finds the unit name from the block lines
 func extractUnit(lines []string) string {
 	for _, line := range lines {
-		lower := strings.ToLower(line)
+		clean := stripLeadingSymbols(line)
+		lower := strings.ToLower(clean)
 
-		// Pattern: "Unit: xxx" or "Unit:xxx"
+		// Pattern: "Unit: xxx", ".unit: xxx", "*Unit: xxx*"
 		if strings.HasPrefix(lower, "unit") {
-			val := line
-			if idx := strings.Index(lower, ":"); idx >= 0 {
-				val = line[idx+1:]
-			} else if idx := strings.Index(lower, " "); idx >= 0 {
-				val = line[idx+1:]
-			}
+			reLabel := regexp.MustCompile(`(?i)^unit\s*[:=\/\.\s]*`)
+			val := reLabel.ReplaceAllString(clean, "")
+			val = strings.Trim(val, " *_")
 			val = strings.TrimSpace(val)
 			if val != "" {
 				return val
@@ -286,8 +319,8 @@ func extractUnit(lines []string) string {
 		}
 
 		// Pattern: "SK 200 (04" or "SK200-10" at the start of a line (without label)
-		if matchesFreeformUnit(line) {
-			return strings.TrimSpace(line)
+		if matchesFreeformUnit(clean) {
+			return strings.Trim(strings.TrimSpace(clean), "*_")
 		}
 	}
 	return ""
@@ -295,13 +328,15 @@ func extractUnit(lines []string) string {
 
 // matchesFreeformUnit detects lines like "SK 200 (04 bleker" that are unit names without a label
 func matchesFreeformUnit(line string) bool {
-	lower := strings.ToLower(strings.TrimSpace(line))
+	lower := strings.ToLower(stripLeadingSymbols(line))
 
 	// Skip lines that are clearly other fields
 	if strings.HasPrefix(lower, "laporan") || strings.HasPrefix(lower, "tgl") ||
 		strings.HasPrefix(lower, "tanggal") || strings.HasPrefix(lower, "hm") ||
 		strings.HasPrefix(lower, "colokan") || strings.HasPrefix(lower, "clkn") ||
 		strings.HasPrefix(lower, "isi") || strings.HasPrefix(lower, "sesudah") ||
+		strings.HasPrefix(lower, "setelah") || strings.HasPrefix(lower, "sebelum") ||
+		strings.HasPrefix(lower, "ebelum") || strings.HasPrefix(lower, "saldo") ||
 		strings.HasPrefix(lower, "di isi") || strings.HasPrefix(lower, "cokan") {
 		return false
 	}
@@ -327,22 +362,22 @@ func matchesFreeformUnit(line string) bool {
 
 // extractDate finds the date string from lines
 func extractDate(lines []string) string {
-	for _, line := range lines {
-		lower := strings.ToLower(line)
+	reLabel := regexp.MustCompile(`(?i)^(?:tanggal|tgl)\s*[:=\/\.\-\s]*`)
+	for i, line := range lines {
+		clean := stripLeadingSymbols(line)
+		lower := strings.ToLower(clean)
 
-		// Pattern: "Tgl:24/11/26" or "Tanggal: 24nov.2026" or "Tgl 24 /11/ 20026"
+		// Pattern: "Tgl:24/11/26", "Tgl/1/12/26", ".Tgl: 30/11/26", "Tanggal: 24nov.2026"
 		if strings.HasPrefix(lower, "tgl") || strings.HasPrefix(lower, "tanggal") {
-			val := line
-			if idx := strings.Index(lower, ":"); idx >= 0 {
-				val = line[idx+1:]
-			} else {
-				// Skip the label word
-				parts := strings.Fields(line)
-				if len(parts) > 1 {
-					val = strings.Join(parts[1:], " ")
+			val := reLabel.ReplaceAllString(clean, "")
+			val = strings.Trim(strings.TrimSpace(val), "*_")
+			if val == "" && i+1 < len(lines) {
+				nextClean := strings.Trim(strings.TrimSpace(stripLeadingSymbols(lines[i+1])), "*_")
+				if regexp.MustCompile(`^\d{1,2}[./\-\s]`).MatchString(nextClean) {
+					return nextClean
 				}
 			}
-			return strings.TrimSpace(val)
+			return val
 		}
 	}
 	return ""
@@ -351,17 +386,16 @@ func extractDate(lines []string) string {
 // extractHM finds the hour meter value from lines
 func extractHM(lines []string) string {
 	for _, line := range lines {
-		lower := strings.ToLower(line)
+		clean := stripLeadingSymbols(line)
+		lower := strings.ToLower(clean)
 
-		// Pattern: "Hm:20852,7" or "Hm,:20852,7" or "Hm 7427,9" or just a standalone number on its own line
+		// Pattern: "Hm:20852,7", ".HM:07466.1", "Hm 7427,9"
 		if strings.HasPrefix(lower, "hm") {
-			val := line
-			// Remove "Hm" prefix and any following punctuation
-			re := regexp.MustCompile(`(?i)^hm[,:.\s]*`)
-			val = re.ReplaceAllString(val, "")
+			re := regexp.MustCompile(`(?i)^hm[,:.\s*=]*`)
+			val := re.ReplaceAllString(clean, "")
 			val = strings.TrimSpace(val)
-			// Remove trailing 'h' suffix
-			val = strings.TrimRight(val, "hH ")
+			// Remove trailing 'h' or '*' suffix
+			val = strings.TrimRight(val, "hH* ")
 			return val
 		}
 	}
@@ -381,7 +415,8 @@ func extractHM(lines []string) string {
 // extractColokan finds the colokan / sebelum isi (dipstick level) value in CM
 func extractColokan(lines []string) (float64, string) {
 	for _, line := range lines {
-		lower := strings.ToLower(line)
+		clean := stripLeadingSymbols(line)
+		lower := strings.ToLower(clean)
 
 		// Skip lines about "sesudah", "setelah", "sesudah isi"
 		if strings.HasPrefix(lower, "sesudah") || strings.HasPrefix(lower, "setelah") ||
@@ -389,17 +424,17 @@ func extractColokan(lines []string) (float64, string) {
 			continue
 		}
 
-		// Pattern: "Colokan 33cm" or "Sebelum isi : 12cm" or "Sebelum : 12 cm" or "Clkn sebelum di isi 19 cm"
-		// or "Cokan solar 39 cm" or "Colokan:53cm" or "Saldo: 44cm" or "Colokan awal 17cm"
+		// Pattern: "Colokan 33cm", "Sebelum(34.cm)", ".colokan solar:48.cm", ".ebelum: 34cm", "Saldo: 44cm"
 		if strings.Contains(lower, "colokan") || strings.Contains(lower, "clkn") ||
 			strings.Contains(lower, "cokan") || strings.Contains(lower, "sebelum") ||
+			strings.Contains(lower, "ebelum") || strings.Contains(lower, "sblm") ||
 			strings.Contains(lower, "saldo") || strings.Contains(lower, "awal") {
 			// Skip if line is "isi solar" (unless it explicitly says sebelum)
 			if (strings.HasPrefix(lower, "isi solar") || strings.HasPrefix(lower, "isi :") || strings.HasPrefix(lower, "isi:")) && !strings.Contains(lower, "sebelum") {
 				continue
 			}
 			// Extract number from this line
-			val, ctx := extractCmFromLine(line)
+			val, ctx := extractCmFromLine(clean)
 			if val > 0 {
 				return val, ctx
 			}
@@ -475,10 +510,10 @@ type IsiInfo struct {
 
 // extractIsi mengekstrak data pengisian solar, baik dalam jerigen (x20L) maupun langsung liter/ltr
 func extractIsi(lines []string) IsiInfo {
-	fullText := strings.ToLower(strings.Join(lines, "\n"))
+	fullText := strings.ToLower(cleanInvisibleChars(strings.Join(lines, "\n")))
 
-	// 1. Cek pola Jerigen: misal "10 jerigen", "isi solar: 10 jerigen", "di isi 10 jerigen"
-	reJerigen := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:=\s]*)?(\d+(?:[.,]\d+)?)\s*jerigen`)
+	// 1. Cek pola Jerigen / Jrigen: misal "10 jerigen", "10,jrigen", "isi solar: 10 jerigen"
+	reJerigen := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:=\s(]*)?(\d+(?:[.,]\d+)?)[ \t.,]*(?:jerigen|jrigen|derigen|drigen|jrg)\b`)
 	if m := reJerigen.FindStringSubmatch(fullText); m != nil {
 		v := parseNumber(m[1])
 		if v > 0 {
@@ -489,8 +524,8 @@ func extractIsi(lines []string) IsiInfo {
 		}
 	}
 
-	// 2. Cek pola Liter / Ltr: misal "360 ltr", "360 liter", "isi solar : 360 ltr", "isi solar: 360 liter"
-	reLiter := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:=\s]*)?(\d+(?:[.,]\d+)?)\s*(?:liter|ltr|lt\b|l\b)`)
+	// 2. Cek pola Liter / Ltr: misal "360 ltr", "Isi Solar (299,ltr)", "360.ltr", "isi solar : 360 liter"
+	reLiter := regexp.MustCompile(`(?i)(?:di\s*isi\s+|isi\s*solar\s*[:=\s(]*)?(\d+(?:[.,]\d+)?)[ \t.,]*(?:liter|ltr|lt\b|l\b)`)
 	if m := reLiter.FindStringSubmatch(fullText); m != nil {
 		v := parseNumber(m[1])
 		if v > 0 {
@@ -501,18 +536,19 @@ func extractIsi(lines []string) IsiInfo {
 		}
 	}
 
-	// 3. Pengecekan baris per baris untuk awalan "isi solar" atau "isi"
+	// 3. Pengecekan baris per baris untuk awalan "isi solar" atau "isi" (termasuk ".isi solar: ...")
 	for _, line := range lines {
-		lower := strings.ToLower(strings.TrimSpace(line))
-		if strings.HasPrefix(lower, "isi solar") || strings.HasPrefix(lower, "isi :") || strings.HasPrefix(lower, "isi:") {
-			// Abaikan template kosong seperti "isi solar : (jerigen)", "isi solar : (liter)", "isi solar : -", "isi solar :"
-			rePrompt := regexp.MustCompile(`(?i)^isi(?:\s*solar)?\s*[:=]?\s*(?:\([^)]*\)|-|_|\s*)?$`)
-			if rePrompt.MatchString(lower) {
+		lower := strings.ToLower(strings.TrimSpace(stripLeadingSymbols(line)))
+		if strings.HasPrefix(lower, "isi solar") || strings.HasPrefix(lower, "isi :") ||
+			strings.HasPrefix(lower, "isi:") || strings.HasPrefix(lower, "isi(") || strings.HasPrefix(lower, "isi (") {
+			// Abaikan template kosong yang TIDAK mengandung angka, misal "(jerigen)", "(jrigen)", "(liter)", "-", "...."
+			if !regexp.MustCompile(`\d`).MatchString(lower) {
 				continue
 			}
 
-			// Jika ada kata jerigen
-			if strings.Contains(lower, "jerigen") {
+			// Jika ada kata jerigen / jrigen
+			if strings.Contains(lower, "jerigen") || strings.Contains(lower, "jrigen") ||
+				strings.Contains(lower, "derigen") || strings.Contains(lower, "drigen") || strings.Contains(lower, "jrg") {
 				reNum := regexp.MustCompile(`(\d+(?:[.,]\d+)?)`)
 				if m := reNum.FindStringSubmatch(lower); m != nil {
 					v := parseNumber(m[1])
@@ -544,10 +580,10 @@ func extractIsi(lines []string) IsiInfo {
 
 // extractSesudah finds the "sesudah" (after filling) CM value
 func extractSesudah(lines []string) float64 {
-	fullText := strings.ToLower(strings.Join(lines, "\n"))
+	fullText := strings.ToLower(cleanInvisibleChars(strings.Join(lines, "\n")))
 
-	// 1. Look for pattern after jerigen/ltr: e.g. "10 jerigen clkn 59" or "360 ltr sesudah 59"
-	reAfterFill := regexp.MustCompile(`(?i)(?:jerigen|liter|ltr)[^\d\n]*?(?:clkn|colokan|sesudah|setelah)?[^\d\n]*?(\d+)(?:\s*cm)?`)
+	// 1. Look for pattern after jerigen/ltr on the same line: e.g. "10 jerigen clkn 59" or "360 ltr sesudah 59"
+	reAfterFill := regexp.MustCompile(`(?i)(?:jerigen|jrigen|liter|ltr)[^\d\n]*?(?:clkn|colokan|sesudah|setelah)?[^\d\n]*?(\d+)(?:[.,\s]*cm)?`)
 	if m := reAfterFill.FindStringSubmatch(fullText); m != nil {
 		v, _ := strconv.ParseFloat(m[1], 64)
 		if v > 0 {
@@ -555,18 +591,17 @@ func extractSesudah(lines []string) float64 {
 		}
 	}
 
-	// 2. Look for explicit "Sesudah" / "Setelah" lines
+	// 2. Look for explicit "Sesudah" / "Setelah" lines (including ".sesudah: ..." and "Sesudah (73.cm)")
 	for _, line := range lines {
-		lower := strings.ToLower(line)
+		clean := stripLeadingSymbols(line)
+		lower := strings.ToLower(clean)
 		if strings.Contains(lower, "sesudah") || strings.Contains(lower, "setelah") {
-			// Ignore empty template placeholder like "Sesudah:(cm)", "Sesudah isi : (cm)", "Sesudah:"
-			rePrompt := regexp.MustCompile(`(?i)^(?:sesudah|setelah)(?:\s*isi)?\s*[:(]*\s*(?:cm\s*\)?)?\s*$`)
-			if rePrompt.MatchString(lower) {
+			if !regexp.MustCompile(`\d`).MatchString(lower) {
 				continue
 			}
-			reNum := regexp.MustCompile(`(\d+)`)
-			if m := reNum.FindStringSubmatch(line); m != nil {
-				v, _ := strconv.ParseFloat(m[1], 64)
+			reNum := regexp.MustCompile(`(\d+(?:[.,]\d+)?)`)
+			if m := reNum.FindStringSubmatch(clean); m != nil {
+				v := parseNumber(m[1])
 				if v > 0 {
 					return v
 				}
@@ -654,7 +689,20 @@ func matchUnit(rawUnit string, units []SolarUnit) (bool, SolarUnit) {
 		}
 	}
 
-	// 6. Special pattern matching untuk singkatan unik (misal 01/330 -> 330.01)
+	// 5b. Token match tidak bergantung urutan terhadap Alias (misal "kob SK.05" <-> "SK KOB 05")
+	rawTokens := tokenizeAlphanumeric(rawUnit)
+	if len(rawTokens) >= 2 {
+		for _, u := range units {
+			if u.Alias != "" && u.Alias != "0" {
+				aliasTokens := tokenizeAlphanumeric(u.Alias)
+				if tokensSubset(rawTokens, aliasTokens) {
+					return true, u
+				}
+			}
+		}
+	}
+
+	// 6. Special pattern matching untuk singkatan unik (misal 01/330 -> 330.01, sk05 -> SK KOB 05)
 	for _, u := range units {
 		if specialMatchUnit(rawUnit, u) {
 			return true, u
@@ -662,6 +710,28 @@ func matchUnit(rawUnit string, units []SolarUnit) (bool, SolarUnit) {
 	}
 
 	return false, SolarUnit{}
+}
+
+func tokenizeAlphanumeric(s string) []string {
+	re := regexp.MustCompile(`[a-zA-Z0-9]+`)
+	raw := re.FindAllString(strings.ToLower(s), -1)
+	return raw
+}
+
+func tokensSubset(sub, super []string) bool {
+	if len(sub) == 0 || len(super) == 0 {
+		return false
+	}
+	set := make(map[string]bool, len(super))
+	for _, t := range super {
+		set[t] = true
+	}
+	for _, t := range sub {
+		if !set[t] {
+			return false
+		}
+	}
+	return true
 }
 
 // cleanUnitText normalizes unit text for comparison
@@ -714,6 +784,16 @@ func specialMatchUnit(rawUnit string, u SolarUnit) bool {
 	re330 := regexp.MustCompile(`(?i)(?:0?1[/.]330|330[/.]0?1)`)
 	if re330.MatchString(lower) {
 		if strings.Contains(strings.ToLower(u.Alias), "330.01") {
+			return true
+		}
+	}
+
+	// Pattern: "sk05" or "sk 05" -> unit dengan alias mengandung "sk" & berakhiran "05" (misal "SK KOB 05")
+	reSkNum := regexp.MustCompile(`(?i)^sk\s*[.\-]?\s*0?(\d)$`)
+	if m := reSkNum.FindStringSubmatch(strings.TrimSpace(lower)); m != nil {
+		num := m[1]
+		aliasLower := strings.ToLower(u.Alias)
+		if strings.Contains(aliasLower, "sk") && strings.HasSuffix(aliasLower, "0"+num) && !strings.Contains(strings.ToLower(u.Unit), "330") {
 			return true
 		}
 	}
