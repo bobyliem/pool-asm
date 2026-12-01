@@ -705,6 +705,52 @@ ORDER BY CASE WHEN UPPER(u.area) LIKE '%CICANGKAL%' THEN 1 WHEN UPPER(u.area) LI
 	return strings.TrimSpace(sb.String())
 }
 
+// HandleCommandUnit: /unit [nama_unit]
+// Menampilkan informasi unit dari dt_solar_unit (unit, area, hm, sisasolar)
+func HandleCommandUnit(db *gorm.DB, parameter string) string {
+	param := strings.TrimSpace(parameter)
+	if param == "" {
+		return "⚠️ Format salah. Gunakan:\n*/unit [nama_unit]*\nContoh: `/unit KOB 05`"
+	}
+	if db == nil {
+		return "⚠️ Database tidak terhubung."
+	}
+
+	units := loadAllSolarUnits(db)
+	ok, matched := matchUnit(param, units)
+	if !ok {
+		likePattern := "%" + strings.ToLower(param) + "%"
+		var fallback SolarUnit
+		err := db.Table("dt_solar_unit").
+			Select("id, unit, COALESCE(alias, '') as alias, COALESCE(area, '') as area, konsumsi, COALESCE(level1, 0) as level1, COALESCE(konsumsi2, 0) as konsumsi2, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar").
+			Where("LOWER(unit) LIKE ? OR LOWER(alias) LIKE ?", likePattern, likePattern).
+			Order("aktif DESC, tangki ASC, id ASC").
+			First(&fallback).Error
+		if err != nil || fallback.Unit == "" {
+			return fmt.Sprintf("❌ Data unit *%s* tidak ditemukan di `dt_solar_unit`.", param)
+		}
+		matched = fallback
+	}
+
+	areaText := strings.TrimSpace(matched.Area)
+	if areaText == "" {
+		areaText = "-"
+	}
+
+	return fmt.Sprintf(
+		"🚜 *INFORMASI UNIT*\n"+
+			"------------------------------\n"+
+			"📌 *Unit*: %s\n"+
+			"📍 *Area*: %s\n"+
+			"⏱️ *HM*: %.1f\n"+
+			"⛽ *Sisa Solar*: %.1f L",
+		matched.Unit,
+		areaText,
+		matched.Hm,
+		matched.Sisasolar,
+	)
+}
+
 // HandleCommandPendingHarian: /pendingharian
 // Menampilkan rekap unit pending dengan format sama seperti /pendingharian2 (Union imp_service_order dan imp_visitor).
 func HandleCommandPendingHarian(db *gorm.DB) string {
@@ -1092,7 +1138,11 @@ Berikut perintah yang tersedia:
 11. */laporansolarsore*
    Mengecek status laporan pengisian solar sore hari per unit & area (Cicangkal & Pion).
 
-12. */help*
+12. */unit [nama_unit]*
+   Mengecek informasi unit solar (Area, HM, dan Sisa Solar).
+   Contoh: ` + "`/unit KOB 05`" + `
+
+13. */help*
    Menampilkan daftar menu bantuan ini.`
 }
 

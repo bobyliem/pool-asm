@@ -668,3 +668,73 @@ func TestAutowaLatestFuelPriority(t *testing.T) {
 	}
 	t.Logf("✓ Kasus 2 OK (jam lebih besar & akhir=0 pakai awal=30cm): %s", res2.Reports[0].Notes[0])
 }
+
+func TestProgressiveTankSK05(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	unitName := "SK200-10 05"
+	tag := "TEST_PROGRESSIVE_SK05"
+	defer func() {
+		db.Exec("DELETE FROM dt_solar_autowa WHERE unit = ? AND raw_unit = ?", unitName, tag)
+	}()
+
+	now := time.Now()
+
+	// Insert latest autowa row: akhir = 244.65 L (= 55 cm pada level1=51, k1=4.65, k2=1.875)
+	if err := db.Exec(`INSERT INTO dt_solar_autowa (tgl, jam, unit, raw_unit, hm, i_awal, i_isi, i_akhir, awal, isi, akhir, jns_dt)
+		VALUES ('2099-12-30', 10, ?, ?, 99999, '48 cm', '21.45 ltr', '55 cm', 223.2, 21.45, 244.65, 'isi')`, unitName, tag).Error; err != nil {
+		t.Fatalf("Gagal insert autowa row: %v", err)
+	}
+
+	// Kirim colokan 53 cm (< 55 cm, HM lebih tinggi dari dt_solar_unit.hm) -> harusnya aman (tidak memicu note tambah) dan Awal = 240.9 L
+	msgSafe := "Laporan Solar\nTanggal: 31 Des 2099\nUnit: sk05\nHM: 30000\nColokan: 53 cm"
+	resSafe := whatsapp.ParseSolarWA(db, msgSafe, &now)
+	if len(resSafe.Reports) != 1 || len(resSafe.Reports[0].Notes) != 0 {
+		t.Fatalf("Kasus aman (53 cm < 55 cm = 244.65 L) seharusnya tidak memicu note, dapat: %+v", resSafe)
+	}
+	if resSafe.Reports[0].Awal < 240.89 || resSafe.Reports[0].Awal > 240.91 {
+		t.Fatalf("Konversi 53 cm seharusnya ~240.90 L, dapat: %.4f", resSafe.Reports[0].Awal)
+	}
+
+	// Kirim colokan 56 cm (> 55 cm) -> harus memicu note colokan bertambah!
+	msgUp := "Laporan Solar\nTanggal: 31 Des 2099\nUnit: sk05\nHM: 30000\nColokan: 56 cm"
+	resUp := whatsapp.ParseSolarWA(db, msgUp, &now)
+	if len(resUp.Reports) != 1 || len(resUp.Reports[0].Notes) == 0 {
+		t.Fatalf("Kasus 56 cm (> 55 cm) seharusnya memicu note colokan bertambah!")
+	}
+	t.Logf("✓ TestProgressiveTankSK05 OK: 53 cm=%.2f L (aman), 56 cm memicu note: %s", resSafe.Reports[0].Awal, resUp.Reports[0].Notes[0])
+}
+
+func TestHandleCommandUnit(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	out := whatsapp.HandleCommandUnit(db, "KOB 05")
+	t.Logf("\n=== /unit KOB 05 ===\n%s", out)
+	if !strings.Contains(out, "SK200-10 05") || !strings.Contains(out, "Pion") || !strings.Contains(out, "HM") || !strings.Contains(out, "Sisa Solar") {
+		t.Fatalf("Output /unit KOB 05 tidak sesuai: %s", out)
+	}
+
+	outTank := whatsapp.HandleCommandUnit(db, "TANGKI-CCK")
+	t.Logf("\n=== /unit TANGKI-CCK ===\n%s", outTank)
+	if !strings.Contains(outTank, "TANGKI-CCK") || !strings.Contains(outTank, "Cicangkal") {
+		t.Fatalf("Output /unit TANGKI-CCK tidak sesuai: %s", outTank)
+	}
+
+	outEmpty := whatsapp.HandleCommandUnit(db, "")
+	if !strings.Contains(outEmpty, "/unit [nama_unit]") {
+		t.Fatalf("Output /unit kosong tidak sesuai: %s", outEmpty)
+	}
+
+	outNotFound := whatsapp.HandleCommandUnit(db, "UNIT-NONEXISTENT-999")
+	if !strings.Contains(outNotFound, "tidak ditemukan") {
+		t.Fatalf("Output /unit tidak ditemukan tidak sesuai: %s", outNotFound)
+	}
+}
