@@ -478,3 +478,88 @@ func TestValidationNotes(t *testing.T) {
 		t.Errorf("FormatParseResult tidak memuat catatan miring!")
 	}
 }
+
+
+func TestSampleFormatsNew(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	now := time.Now()
+
+	// Sample 1: Isi Solar (299,ltr) + Sebelum(34.cm) + Sesudah (73.cm)
+	sample1 := `*Laporan Solar*
+Tanggal: 30.nov.2026
+Unit: 330.01
+HM: 14977,5
+Sebelum(34.cm)
+Isi Solar (299,ltr)
+Sesudah (73.cm)`
+
+	res1 := whatsapp.ParseSolarWA(db, sample1, &now)
+	if len(res1.Errors) > 0 || len(res1.Reports) != 1 {
+		t.Fatalf("Sample 1 gagal parse: reports=%d errors=%v", len(res1.Reports), res1.Errors)
+	}
+	r1 := res1.Reports[0]
+	if r1.JenisDt != "isi" || r1.Isi != 299 || r1.IIsi != "299 ltr" || r1.IAwal != "34 cm" || r1.IAkhir != "73 cm" || r1.Hm != 14977.5 {
+		t.Fatalf("Sample 1 hasil tidak sesuai: %+v", r1)
+	}
+	t.Logf("✓ Sample 1 OK: Unit=%s Tgl=%s HM=%.1f Awal=%s Isi=%s (%.1fL) Akhir=%s",
+		r1.Unit, r1.Tanggal.Format("2006-01-02"), r1.Hm, r1.IAwal, r1.IIsi, r1.Isi, r1.IAkhir)
+
+	// Sample 2: Tgl:30/11/26 + salam pembuka + zero-width char
+	sample2 := "Pagi pak\n\u200bLaporan solar\n\u200bTgl:30/11/26\nUnit:kob05\nHm:20907,3h\nColokan 50cm\nIsi solar:(jerigen)\nSesudah:(cm)"
+	res2 := whatsapp.ParseSolarWA(db, sample2, &now)
+	if len(res2.Errors) > 0 || len(res2.Reports) != 1 {
+		t.Fatalf("Sample 2 gagal parse: reports=%d errors=%v", len(res2.Reports), res2.Errors)
+	}
+	r2 := res2.Reports[0]
+	if r2.Tanggal.Format("2006-01-02") != "2026-11-30" || r2.Hm != 20907.3 || r2.IAwal != "50 cm" || r2.JenisDt != "trigger" {
+		t.Fatalf("Sample 2 hasil tidak sesuai: %+v", r2)
+	}
+	t.Logf("✓ Sample 2 OK: Unit=%s Tgl=%s HM=%.1f Awal=%s Jenis=%s",
+		r2.Unit, r2.Tanggal.Format("2006-01-02"), r2.Hm, r2.IAwal, r2.JenisDt)
+
+	// Sample 3: Tgl/1/12/26 + awalan titik (.unit, .colokan, .isi, .ebelum, .sesudah) + typo jrigen
+	sample3 := `Laporan solar
+Tgl/1/12/26
+.unit:kob.04
+HM:07466.1
+.colokan solar:48.cm
+.isi solar:(jrigen)
+.ebelum:(....)
+.sesudah:(...)`
+
+	res3 := whatsapp.ParseSolarWA(db, sample3, &now)
+	if len(res3.Errors) > 0 || len(res3.Reports) != 1 {
+		t.Fatalf("Sample 3 gagal parse: reports=%d errors=%v", len(res3.Reports), res3.Errors)
+	}
+	r3 := res3.Reports[0]
+	if r3.Tanggal.Format("2006-01-02") != "2026-12-01" || r3.Hm != 7466.1 || r3.IAwal != "48 cm" || r3.JenisDt != "trigger" {
+		t.Fatalf("Sample 3 hasil tidak sesuai: %+v", r3)
+	}
+	t.Logf("✓ Sample 3 OK: Unit=%s Tgl=%s HM=%.1f Awal=%s Jenis=%s",
+		r3.Unit, r3.Tanggal.Format("2006-01-02"), r3.Hm, r3.IAwal, r3.JenisDt)
+
+	// Sample 3b: Variasi isi terisi pakai .isi solar: 5 jrigen dan .sesudah: 60 cm
+	sample3b := `Laporan solar
+Tgl/1/12/26
+.unit:kob.04
+HM:07466.1
+.ebelum: 40cm
+.isi solar: 5 jrigen
+.sesudah: 60 cm`
+
+	res3b := whatsapp.ParseSolarWA(db, sample3b, &now)
+	if len(res3b.Errors) > 0 || len(res3b.Reports) != 1 {
+		t.Fatalf("Sample 3b gagal parse: reports=%d errors=%v", len(res3b.Reports), res3b.Errors)
+	}
+	r3b := res3b.Reports[0]
+	if r3b.JenisDt != "isi" || r3b.Isi != 100 || r3b.IAwal != "40 cm" || r3b.IAkhir != "60 cm" {
+		t.Fatalf("Sample 3b hasil tidak sesuai: %+v", r3b)
+	}
+	t.Logf("✓ Sample 3b OK: Unit=%s Awal=%s Isi=%s (%.1fL) Akhir=%s",
+		r3b.Unit, r3b.IAwal, r3b.IIsi, r3b.Isi, r3b.IAkhir)
+}
