@@ -82,7 +82,7 @@ func ParseSolarWA(db *gorm.DB, rawText string, waTimestamp *time.Time) ParseResu
 
 	// 3. Parse each block
 	for i, block := range blocks {
-		report, err := parseOneBlock(block, units)
+		report, err := parseOneBlock(db, block, units)
 		if err != nil {
 			result.Errors = append(result.Errors, fmt.Sprintf("Blok #%d: %v", i+1, err))
 			continue
@@ -132,6 +132,35 @@ func loadSolarUnits(db *gorm.DB) []SolarUnit {
 	}
 
 	return units
+}
+
+// getLatestAutowaSolar mengambil sisa solar (liter) paling terakhir dari dt_solar_autowa untuk unit terkait.
+// Urutan: tanggal paling akhir (tgl DESC), jam paling besar (jam DESC), dan id DESC.
+// Memeriksa kolom "akhir"; jika 0, fallback ke kolom "awal".
+func getLatestAutowaSolar(db *gorm.DB, unitName string) (float64, bool) {
+	if db == nil || unitName == "" {
+		return 0, false
+	}
+	var row struct {
+		Awal  float64 `gorm:"column:awal"`
+		Akhir float64 `gorm:"column:akhir"`
+	}
+	res := db.Table("dt_solar_autowa").
+		Select("COALESCE(awal, 0) as awal, COALESCE(akhir, 0) as akhir").
+		Where("unit = ?", unitName).
+		Order("tgl DESC, jam DESC, id DESC").
+		Limit(1).
+		Scan(&row)
+	if res.Error != nil || res.RowsAffected == 0 {
+		return 0, false
+	}
+	if row.Akhir > 0 {
+		return row.Akhir, true
+	}
+	if row.Awal > 0 {
+		return row.Awal, true
+	}
+	return 0, false
 }
 
 // ==================== BLOCK SPLITTING ====================
@@ -217,7 +246,7 @@ func isBlockStart(line string) bool {
 
 // ==================== SINGLE BLOCK PARSING ====================
 
-func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
+func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarReport, error) {
 	report := ParsedSolarReport{}
 
 	// Try compact format first (e.g. "01/330/43/cm\nHM:14942, 0")
@@ -261,10 +290,18 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 	// --- Parse HM ---
 	report.Hm = parseNumber(rawHm)
 
-	// --- Validasi Data Terhadap dt_solar_unit ---
+	// --- Validasi Data Terhadap dt_solar_unit & dt_solar_autowa ---
+	// Pembanding HM tetap menggunakan dt_solar_unit.hm.
+	// Pembanding sisa solar terakhir: cek data terakhir di dt_solar_autowa (tgl DESC, jam DESC),
+	// gunakan kolom "akhir" jika > 0, atau kolom "awal" jika "akhir" == 0; fallback ke dt_solar_unit.sisasolar.
+	prevSolarLiter := matchedUnit.Sisasolar
+	if latestLiter, ok := getLatestAutowaSolar(db, matchedUnit.Unit); ok && latestLiter > 0 {
+		prevSolarLiter = latestLiter
+	}
+
 	prevCm := 0.0
 	if matchedUnit.Konsumsi > 0 {
-		prevCm = math.Round((matchedUnit.Sisasolar/matchedUnit.Konsumsi)*10) / 10
+		prevCm = math.Round((prevSolarLiter/matchedUnit.Konsumsi)*10) / 10
 	}
 
 	// 1. Kalo HM yang didapat dari WA, lebih kecil dari data dt_solar_unit.hm
@@ -272,13 +309,13 @@ func parseOneBlock(block string, units []SolarUnit) (ParsedSolarReport, error) {
 		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, HM terindikasi salah, mohon cek ulang HM yang dilaporkan.", report.Unit))
 	}
 
-	// 2. Kalo CM (sebelum isi) yang didapat dari WA, lebih besar dari data dt_solar_unit.sisasolar
-	if rawColokan > 0 && matchedUnit.Sisasolar > 0 && prevCm > 0 && rawColokan > (prevCm+0.1) {
+	// 2. Kalo CM (sebelum isi) yang didapat dari WA, lebih besar dari sisa solar terakhir
+	if rawColokan > 0 && prevSolarLiter > 0 && prevCm > 0 && rawColokan > (prevCm+0.1) {
 		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, colokan terindikasi bertambah dari sebelumnya, mohon laporkan pengisian solar?", report.Unit))
 	}
 
-	// 3. Kalo CM (sebelum isi) yang didapat dari WA, lebih kecil dari data dt_solar_unit.sisasolar. Tapi HM nya sama dengan dt_solar_unit.hm
-	if rawColokan > 0 && matchedUnit.Sisasolar > 0 && prevCm > 0 && rawColokan < (prevCm-0.1) && math.Abs(report.Hm-matchedUnit.Hm) <= 0.05 {
+	// 3. Kalo CM (sebelum isi) yang didapat dari WA, lebih kecil dari sisa solar terakhir. Tapi HM nya sama dengan dt_solar_unit.hm
+	if rawColokan > 0 && prevSolarLiter > 0 && prevCm > 0 && rawColokan < (prevCm-0.1) && math.Abs(report.Hm-matchedUnit.Hm) <= 0.05 {
 		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, terindikasi susut solar tanpa pemakaian unit. Mohon crosscek kembali HM & Colokan, dan cek kebocoran pada tangki.", report.Unit))
 	}
 
