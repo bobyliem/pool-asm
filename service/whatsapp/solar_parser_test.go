@@ -412,8 +412,25 @@ func TestValidationNotes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to query SK330-8 02: %v", err)
 	}
-	prevCm := u.Sisasolar / u.Konsumsi
-	t.Logf("Acuan Unit: %s | HM DB: %.1f | Sisasolar DB: %.1f L (%.1f cm)", u.Unit, u.Hm, u.Sisasolar, prevCm)
+	prevSolarLiter := u.Sisasolar
+	var autowaRow struct {
+		Awal  float64
+		Akhir float64
+	}
+	if res := db.Table("dt_solar_autowa").
+		Select("COALESCE(awal, 0) as awal, COALESCE(akhir, 0) as akhir").
+		Where("unit = ?", "SK330-8 02").
+		Order("tgl DESC, jam DESC, id DESC").
+		Limit(1).
+		Scan(&autowaRow); res.Error == nil && res.RowsAffected > 0 {
+		if autowaRow.Akhir > 0 {
+			prevSolarLiter = autowaRow.Akhir
+		} else if autowaRow.Awal > 0 {
+			prevSolarLiter = autowaRow.Awal
+		}
+	}
+	prevCm := prevSolarLiter / u.Konsumsi
+	t.Logf("Acuan Unit: %s | HM DB: %.1f | Sisa Pembanding: %.1f L (%.1f cm)", u.Unit, u.Hm, prevSolarLiter, prevCm)
 
 	now := time.Now()
 
@@ -596,4 +613,58 @@ Colokan: 45 cm`
 		t.Fatalf("Expected Unit KOB 04, got %s", res.Reports[0].Unit)
 	}
 	t.Logf("✓ Alias custom '%s' berhasil resolve ke Unit=%s via dt_solar_unit_alias", res.Reports[0].RawUnit, res.Reports[0].Unit)
+}
+
+func TestAutowaLatestFuelPriority(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	// Unit uji: KOB 04 (konsumsi ~4.96 L/cm, hm di dt_solar_unit = 7449.0)
+	unitName := "KOB 04"
+	tag := "TEST_AUTOWA_PRIORITY"
+	defer func() {
+		db.Exec("DELETE FROM dt_solar_autowa WHERE unit = ? AND raw_unit = ?", unitName, tag)
+	}()
+
+	now := time.Now()
+
+	// 1. Insert baris autowa terbaru dengan akhir = 248.0 L (50 cm) & awal = 99.2 L (20 cm), hm jauh lebih tinggi (99999)
+	if err := db.Exec(`INSERT INTO dt_solar_autowa (tgl, jam, unit, raw_unit, hm, i_awal, i_isi, i_akhir, awal, isi, akhir, jns_dt)
+		VALUES ('2099-12-30', 10, ?, ?, 99999, '20 cm', '150 ltr', '50 cm', 99.2, 150, 248.0, 'isi')`, unitName, tag).Error; err != nil {
+		t.Fatalf("Gagal insert autowa row 1: %v", err)
+	}
+
+	// Kirim laporan colokan 45 cm (< akhir 50 cm, > awal 20 cm), HM 7500 (> dt_solar_unit.hm 7449.0, < autowa hm 99999)
+	// Harusnya TIDAK ada note HM salah (karena HM hanya cek dt_solar_unit) & TIDAK ada note colokan bertambah (karena 45 < 50 cm)
+	msg1 := "Laporan Solar\nTanggal: 31 Des 2099\nUnit: kob.04\nHM: 7500\nColokan: 45 cm"
+	res1 := whatsapp.ParseSolarWA(db, msg1, &now)
+	if len(res1.Reports) != 1 || len(res1.Reports[0].Notes) != 0 {
+		t.Fatalf("Kasus 1 (akhir=50cm, HM=7500) seharusnya tidak memicu note, dapat: %+v", res1)
+	}
+	t.Logf("✓ Kasus 1 OK: akhir=50cm dipakai (45cm aman), autowa.hm=99999 diabaikan (HM cek dt_solar_unit)")
+
+	// Kirim colokan 55 cm (> akhir 50 cm) -> harusnya memicu note colokan bertambah
+	msg1b := "Laporan Solar\nTanggal: 31 Des 2099\nUnit: kob.04\nHM: 7500\nColokan: 55 cm"
+	res1b := whatsapp.ParseSolarWA(db, msg1b, &now)
+	if len(res1b.Reports) != 1 || len(res1b.Reports[0].Notes) == 0 {
+		t.Fatalf("Kasus 1b (55cm > akhir 50cm) seharusnya memicu note colokan bertambah!")
+	}
+	t.Logf("✓ Kasus 1b OK: %s", res1b.Reports[0].Notes[0])
+
+	// 2. Insert baris autowa lebih baru (tgl sama 2099-12-30, jam 18 > 10) dengan akhir = 0, awal = 148.8 L (30 cm)
+	if err := db.Exec(`INSERT INTO dt_solar_autowa (tgl, jam, unit, raw_unit, hm, i_awal, i_isi, i_akhir, awal, isi, akhir, jns_dt)
+		VALUES ('2099-12-30', 18, ?, ?, 99999, '30 cm', '', '', 148.8, 0, 0, 'trigger')`, unitName, tag).Error; err != nil {
+		t.Fatalf("Gagal insert autowa row 2: %v", err)
+	}
+
+	// Sekarang pembanding harusnya awal = 30 cm (karena akhir == 0). Kirim 35 cm -> harus memicu note colokan bertambah!
+	msg2 := "Laporan Solar\nTanggal: 31 Des 2099\nUnit: kob.04\nHM: 7505\nColokan: 35 cm"
+	res2 := whatsapp.ParseSolarWA(db, msg2, &now)
+	if len(res2.Reports) != 1 || len(res2.Reports[0].Notes) == 0 {
+		t.Fatalf("Kasus 2 (akhir=0 -> awal=30cm, lapor 35cm) seharusnya memicu note colokan bertambah!")
+	}
+	t.Logf("✓ Kasus 2 OK (jam lebih besar & akhir=0 pakai awal=30cm): %s", res2.Reports[0].Notes[0])
 }
