@@ -18,16 +18,17 @@ RUN go mod download
 COPY . .
 
 # Compile binary statis Linux
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o asm .
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o asm .
 
 # ------------------------------------------
 # 2. Final Minimal Runner Stage
 FROM alpine:3.20 AS runner
 
-# Install runtime utilities & set timezone
+# Install runtime utilities, set timezone, dan buat direktori data persisten
 RUN apk add --no-cache ca-certificates tzdata curl && \
     cp /usr/share/zoneinfo/Asia/Jakarta /etc/localtime && \
-    echo "Asia/Jakarta" > /etc/timezone
+    echo "Asia/Jakarta" > /etc/timezone && \
+    mkdir -p /app/data
 
 WORKDIR /app
 
@@ -37,8 +38,6 @@ COPY --from=builder /app/asm /app/asm
 # Copy static web assets
 COPY web/ /app/web/
 
-# Buat direktori data untuk session SQLite WhatsApp dan pasang Volume persisten
-RUN mkdir -p /app/data
 VOLUME ["/app/data"]
 
 # Set environment defaults
