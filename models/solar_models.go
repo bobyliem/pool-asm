@@ -317,6 +317,8 @@ type DashboardSolarUnitCard struct {
 	Hm            float64 `json:"hm"`
 	SisaSolar     float64 `json:"sisa_solar"`
 	Konsumsi      float64 `json:"konsumsi"`
+	Level1        float64 `gorm:"column:level1" json:"level1"`
+	Konsumsi2     float64 `gorm:"column:konsumsi2" json:"konsumsi2"`
 	HariPakai     float64 `json:"hari_pakai"`
 	HariIsi       float64 `json:"hari_isi"`
 	AvgLiterPerHm float64 `json:"avg_liter_per_hm"`
@@ -371,4 +373,31 @@ type UnitMutasiItem struct {
 	SisaSolar  float64 `gorm:"column:sisaSolar" json:"sisa_solar"`
 	Note       string  `gorm:"column:note" json:"note"`
 	UnitSupply string  `gorm:"column:unit_supply" json:"unit_supply"`
+}
+
+// SolarCmToLiter converts tank dipstick depth (cm) to fuel volume (liters),
+// applying progressive stepped-tank rates when level1 > 0 and konsumsi2 > 0.
+func SolarCmToLiter(cm, konsumsi, level1, konsumsi2 float64) float64 {
+	if cm <= 0 || konsumsi <= 0 {
+		return 0
+	}
+	if level1 > 0 && konsumsi2 > 0 && cm > level1 {
+		return (level1 * konsumsi) + ((cm - level1) * konsumsi2)
+	}
+	return cm * konsumsi
+}
+
+// SolarLiterToCm converts fuel volume (liters) to estimated dipstick depth (cm),
+// inverting the progressive stepped-tank formula when level1 > 0 and konsumsi2 > 0.
+func SolarLiterToCm(liter, konsumsi, level1, konsumsi2 float64) float64 {
+	if liter <= 0 || konsumsi <= 0 {
+		return 0
+	}
+	if level1 > 0 && konsumsi2 > 0 {
+		batasLiter := level1 * konsumsi
+		if liter > batasLiter {
+			return level1 + ((liter - batasLiter) / konsumsi2)
+		}
+	}
+	return liter / konsumsi
 }

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"asm/models"
 	"asm/service"
 
 	"github.com/mdp/qrterminal/v3"
@@ -696,6 +697,7 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 		"/help": true, "/bantuan": true, "/helpadmin": true, "/bantuanadmin": true,
 		"/laporansolarpagi": true, "/laporanpagisolar": true,
 		"/laporansolarsore": true, "/laporansoresolar": true,
+		"/unit": true,
 	}
 
 	if protectedCommands[command] {
@@ -751,6 +753,9 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 
 	case "/laporansolarsore", "/laporansoresolar":
 		reply = HandleCommandLaporanSolarSore(b.dbCsv)
+
+	case "/unit":
+		reply = HandleCommandUnit(b.dbCsv, parameter)
 
 	case "/registrasi":
 		reply = HandleCommandRegistrasi(b.dbCsv, b, senderJID, senderPhone, parameter)
@@ -1008,10 +1013,7 @@ func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
 	if !ok {
 		return fmt.Sprintf("❌ Unit *%s* tidak ditemukan di database `dt_solar_unit`.\nPastikan unit atau alias sudah terdaftar.", query)
 	}
-	cmEst := 0.0
-	if matched.Konsumsi > 0 {
-		cmEst = matched.Sisasolar / matched.Konsumsi
-	}
+	cmEst := models.SolarLiterToCm(matched.Sisasolar, matched.Konsumsi, matched.Level1, matched.Konsumsi2)
 	aliasDisplay := matched.Alias
 	if len(matched.Aliases) > 0 {
 		aliasSet := make(map[string]bool)
@@ -1030,6 +1032,10 @@ func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
 			aliasDisplay = strings.Join(list, ", ")
 		}
 	}
+	rasioText := fmt.Sprintf("%.2f L/cm", matched.Konsumsi)
+	if matched.Level1 > 0 && matched.Konsumsi2 > 0 && matched.Konsumsi != matched.Konsumsi2 {
+		rasioText = fmt.Sprintf("%.3f / %.3f L/cm (Batas %.0f cm)", matched.Konsumsi, matched.Konsumsi2, matched.Level1)
+	}
 	return fmt.Sprintf(
 		"🚜 *DATA UNIT: %s*\n"+
 			"------------------------------\n"+
@@ -1037,7 +1043,7 @@ func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
 			"🏷️ *Alias*: %s\n"+
 			"⏱️ *HM Terakhir*: %.1f\n"+
 			"⛽ *Sisa Solar*: %.1f L (est. %.1f cm)\n"+
-			"📏 *Rasio/Konsumsi*: %.2f L/cm\n"+
+			"📏 *Rasio/Konsumsi*: %s\n"+
 			"------------------------------\n"+
 			"💡 _Data ini adalah data pembanding yang digunakan bot saat mendeteksi anomali laporan solar._",
 		matched.Unit,
@@ -1046,6 +1052,6 @@ func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
 		matched.Hm,
 		matched.Sisasolar,
 		cmEst,
-		matched.Konsumsi,
+		rasioText,
 	)
 }

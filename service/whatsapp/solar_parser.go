@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"asm/models"
+
 	"go.mau.fi/whatsmeow/types"
 	"gorm.io/gorm"
 )
@@ -20,7 +22,10 @@ type SolarUnit struct {
 	Unit      string   `gorm:"column:unit"`
 	Alias     string   `gorm:"column:alias"`
 	Aliases   []string `gorm:"-"` // alias tambahan dari tabel dt_solar_unit_alias (unit_id = dt_solar_unit.id)
+	Area      string   `gorm:"column:area"`
 	Konsumsi  float64  `gorm:"column:konsumsi"`
+	Level1    float64  `gorm:"column:level1"`
+	Konsumsi2 float64  `gorm:"column:konsumsi2"`
 	Tangki    string   `gorm:"column:tangki"`
 	Hm        float64  `gorm:"column:hm"`
 	Sisasolar float64  `gorm:"column:sisasolar"`
@@ -97,11 +102,23 @@ func ParseSolarWA(db *gorm.DB, rawText string, waTimestamp *time.Time) ParseResu
 // ==================== UNIT LOADING ====================
 
 func loadSolarUnits(db *gorm.DB) []SolarUnit {
+	return loadSolarUnitsByFilter(db, true)
+}
+
+func loadAllSolarUnits(db *gorm.DB) []SolarUnit {
+	return loadSolarUnitsByFilter(db, false)
+}
+
+func loadSolarUnitsByFilter(db *gorm.DB, onlyNonTank bool) []SolarUnit {
 	var units []SolarUnit
-	db.Table("dt_solar_unit").
-		Select("id, unit, COALESCE(alias, '') as alias, konsumsi, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar").
-		Where("tangki = 'No'").
-		Find(&units)
+	query := db.Table("dt_solar_unit").
+		Select("id, unit, COALESCE(alias, '') as alias, COALESCE(area, '') as area, konsumsi, COALESCE(level1, 0) as level1, COALESCE(konsumsi2, 0) as konsumsi2, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar")
+	if onlyNonTank {
+		query = query.Where("tangki = 'No'")
+	} else {
+		query = query.Order("aktif DESC, tangki ASC, id ASC")
+	}
+	query.Find(&units)
 
 	if len(units) == 0 {
 		return units
@@ -299,10 +316,7 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		prevSolarLiter = latestLiter
 	}
 
-	prevCm := 0.0
-	if matchedUnit.Konsumsi > 0 {
-		prevCm = math.Round((prevSolarLiter/matchedUnit.Konsumsi)*10) / 10
-	}
+	prevCm := math.Round(models.SolarLiterToCm(prevSolarLiter, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)*10) / 10
 
 	// 1. Kalo HM yang didapat dari WA, lebih kecil dari data dt_solar_unit.hm
 	if report.Hm > 0 && matchedUnit.Hm > 0 && report.Hm < matchedUnit.Hm {
@@ -331,7 +345,7 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		// i_awal: colokan sebelum isi (CM)
 		if rawColokan > 0 {
 			report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
-			report.Awal = rawColokan * matchedUnit.Konsumsi
+			report.Awal = models.SolarCmToLiter(rawColokan, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)
 		}
 
 		// i_isi: jumlah jerigen atau liter
@@ -341,7 +355,7 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		// i_akhir: colokan sesudah isi (CM)
 		if hasSesudah {
 			report.IAkhir = fmt.Sprintf("%.0f cm", rawSesudah)
-			report.Akhir = rawSesudah * matchedUnit.Konsumsi
+			report.Akhir = models.SolarCmToLiter(rawSesudah, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)
 		}
 
 	} else if gaIsi || (!hasIsi && rawColokan > 0) {
@@ -349,7 +363,7 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		report.JenisDt = "trigger"
 
 		report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
-		report.Awal = rawColokan * matchedUnit.Konsumsi
+		report.Awal = models.SolarCmToLiter(rawColokan, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)
 
 		_ = colokanContext // extra info like "pagi", "malam", etc
 	} else {
@@ -357,7 +371,7 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		if rawColokan > 0 {
 			report.JenisDt = "trigger"
 			report.IAwal = fmt.Sprintf("%.0f cm", rawColokan)
-			report.Awal = rawColokan * matchedUnit.Konsumsi
+			report.Awal = models.SolarCmToLiter(rawColokan, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)
 		} else {
 			return report, fmt.Errorf("data tidak lengkap: tidak ada nilai colokan atau pengisian")
 		}
@@ -1161,7 +1175,7 @@ func parseCompactBlock(block string, units []SolarUnit) (ParsedSolarReport, bool
 		report.Konsumsi = matchedUnit.Konsumsi
 		report.JenisDt = "trigger"
 		report.IAwal = fmt.Sprintf("%.0f cm", cm)
-		report.Awal = cm * matchedUnit.Konsumsi
+		report.Awal = models.SolarCmToLiter(cm, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)
 
 		// Try to find HM
 		reHm := regexp.MustCompile(`(?i)hm\s*[:.]?\s*([\d.,]+)`)

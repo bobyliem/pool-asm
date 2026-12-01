@@ -1125,7 +1125,9 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 			COALESCE(parent.unit, CASE WHEN u.induk = 0 THEN 'Supplier Luar' ELSE '-' END) as induk_name,
 			ROUND(u.hm, 3) as hm, 
 			ROUND(u.sisasolar, 2) as sisa_solar, 
-			ROUND(u.konsumsi, 2) as konsumsi,
+			u.konsumsi as konsumsi,
+			COALESCE(u.level1, 0) as level1,
+			COALESCE(u.konsumsi2, 0) as konsumsi2,
 			ROUND(COALESCE(s.pakai, 0), 2) as hari_pakai,
 			ROUND(COALESCE(s.isi, 0), 2) as hari_isi,
 			COALESCE(DATE_FORMAT(u.updated, '%%Y-%%m-%%d %%H:%%i:%%s'), '-') as updated,
@@ -1275,7 +1277,9 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 			COALESCE(parent.unit, CASE WHEN u.induk = 0 THEN 'Supplier Luar' ELSE '-' END) as induk_name,
 			ROUND(u.hm, 3) as hm, 
 			ROUND(u.sisasolar, 2) as sisa_solar, 
-			ROUND(u.konsumsi, 2) as konsumsi,
+			u.konsumsi as konsumsi,
+			COALESCE(u.level1, 0) as level1,
+			COALESCE(u.konsumsi2, 0) as konsumsi2,
 			0 as hari_pakai,
 			0 as hari_isi,
 			COALESCE(DATE_FORMAT(u.updated, '%%Y-%%m-%%d %%H:%%i:%%s'), '-') as updated,
@@ -1493,10 +1497,12 @@ func (r *solarRepository) SubmitColokan(req models.InputColokanRequest) error {
 		Hm        float64
 		Tangki    string
 		Konsumsi  float64
+		Level1    float64
+		Konsumsi2 float64
 		Sisasolar float64
 	}
 	var u UnitCheck
-	err := r.db.Raw("SELECT id, hm, tangki, konsumsi, sisasolar FROM dt_solar_unit WHERE unit = ? LIMIT 1", req.Unit).Scan(&u).Error
+	err := r.db.Raw("SELECT id, hm, tangki, konsumsi, COALESCE(level1, 0) as level1, COALESCE(konsumsi2, 0) as konsumsi2, sisasolar FROM dt_solar_unit WHERE unit = ? LIMIT 1", req.Unit).Scan(&u).Error
 	if err != nil || u.ID == 0 {
 		return fmt.Errorf("unit '%s' tidak ditemukan di master dt_solar_unit", req.Unit)
 	}
@@ -1506,10 +1512,7 @@ func (r *solarRepository) SubmitColokan(req models.InputColokanRequest) error {
 	}
 
 	// 2. Validasi Colokan Solar tidak boleh lebih besar dari saldo sebelumnya
-	sisaCm := 0.0
-	if u.Konsumsi > 0 {
-		sisaCm = u.Sisasolar / u.Konsumsi
-	}
+	sisaCm := models.SolarLiterToCm(u.Sisasolar, u.Konsumsi, u.Level1, u.Konsumsi2)
 	if req.CmSesudah > (sisaCm + 0.05) {
 		return fmt.Errorf("Colokan Solar lebih besar dari saldo sebelumnya!")
 	}
@@ -1551,10 +1554,12 @@ func (r *solarRepository) SubmitIsiSolar(req models.InputIsiSolarRequest) error 
 		Tangki    string
 		Induk     int
 		Konsumsi  float64
+		Level1    float64
+		Konsumsi2 float64
 		Sisasolar float64
 	}
 	var u UnitCheck
-	err := r.db.Raw("SELECT id, hm, tangki, induk, konsumsi, sisasolar FROM dt_solar_unit WHERE unit = ? LIMIT 1", req.Unit).Scan(&u).Error
+	err := r.db.Raw("SELECT id, hm, tangki, induk, konsumsi, COALESCE(level1, 0) as level1, COALESCE(konsumsi2, 0) as konsumsi2, sisasolar FROM dt_solar_unit WHERE unit = ? LIMIT 1", req.Unit).Scan(&u).Error
 	if err != nil || u.ID == 0 {
 		return fmt.Errorf("unit '%s' tidak ditemukan di master dt_solar_unit", req.Unit)
 	}
@@ -1596,10 +1601,7 @@ func (r *solarRepository) SubmitIsiSolar(req models.InputIsiSolarRequest) error 
 	if cmSebelum == 0 && req.CmSebelum != 0 {
 		cmSebelum = req.CmSebelum
 	}
-	sisaCm := 0.0
-	if u.Konsumsi > 0 {
-		sisaCm = u.Sisasolar / u.Konsumsi
-	}
+	sisaCm := models.SolarLiterToCm(u.Sisasolar, u.Konsumsi, u.Level1, u.Konsumsi2)
 	if cmSebelum > (sisaCm + 0.05) {
 		return fmt.Errorf("Colokan Awal lebih besar dari saldo sebelumnya!")
 	}
@@ -1613,7 +1615,7 @@ func (r *solarRepository) SubmitIsiSolar(req models.InputIsiSolarRequest) error 
 		cmSesudah = req.CmSesudah
 	}
 	if u.Konsumsi > 0 {
-		literColokan := (cmSesudah - cmSebelum) * u.Konsumsi
+		literColokan := models.SolarCmToLiter(cmSesudah, u.Konsumsi, u.Level1, u.Konsumsi2) - models.SolarCmToLiter(cmSebelum, u.Konsumsi, u.Level1, u.Konsumsi2)
 		selisihLiter := math.Abs(literColokan - req.IsiLiter)
 		if cmSesudah <= cmSebelum || (selisihLiter-3) > 0.001 {
 			return fmt.Errorf("Cek kembali Isi Solar atau Colokan awal dan akhir")
@@ -1656,7 +1658,7 @@ func (r *solarRepository) GetUnitMutasi3Hari(unit string) ([]models.UnitMutasiIt
 	if isTangki {
 		query = `
 			SELECT DATE_FORMAT(h.tgl, '%d-%b-%Y') AS tgl_date
-				, CONCAT(DATE_FORMAT(h.tgl, '%d-%b-%Y'), ' ', LPAD(h.jam,2,0), ':00') AS tgl
+				, DATE_FORMAT(h.tgl, '%d-%b-%Y') AS tgl
 				, COALESCE(u.unit, '-') AS unit_supply
 				, COALESCE(h.note, '-') AS note
 				, h.awal AS solarAwal
@@ -1666,12 +1668,12 @@ func (r *solarRepository) GetUnitMutasi3Hari(unit string) ([]models.UnitMutasiIt
 			FROM dt_solar_his h
 			LEFT JOIN dt_solar_unit u ON h.reff_id = u.id
 			WHERE h.unit = ? AND h.tgl >= (SELECT COALESCE(MAX(tgl), CURDATE()) FROM dt_solar_his WHERE unit = ?) - INTERVAL 2 DAY
-			ORDER BY h.tgl ASC, h.jam ASC, h.id ASC
+			ORDER BY h.id ASC
 		`
 	} else {
 		query = `
 			SELECT DATE_FORMAT(h.tgl, '%d-%b-%Y') AS tgl_date
-				, CONCAT(DATE_FORMAT(h.tgl, '%d-%b-%Y'), ' ', LPAD(h.jam,2,0), ':00') AS tgl
+				, DATE_FORMAT(h.tgl, '%d-%b-%Y') AS tgl
 				, h.hm, h.hm_end
 				, ROUND(h.hm_end-h.hm,2) AS wkt_kerja
 				, h.awal AS solarAwal
@@ -1682,7 +1684,7 @@ func (r *solarRepository) GetUnitMutasi3Hari(unit string) ([]models.UnitMutasiIt
 				, '' AS unit_supply
 			FROM dt_solar_his h
 			WHERE h.unit = ? AND h.tgl >= (SELECT COALESCE(MAX(tgl), CURDATE()) FROM dt_solar_his WHERE unit = ?) - INTERVAL 2 DAY
-			ORDER BY h.tgl ASC, h.jam ASC, h.id ASC
+			ORDER BY h.id ASC
 		`
 	}
 
