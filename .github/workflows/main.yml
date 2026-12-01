@@ -12,6 +12,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +28,13 @@ jobs:
           tags: ${{ secrets.DOCKERIMAGE_NAME }}
           cache-from: type=gha
           cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
+
+      - name: Login ke GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish
         timeout-minutes: 10
