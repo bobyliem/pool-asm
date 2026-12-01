@@ -1012,6 +1012,24 @@ func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
 	if matched.Konsumsi > 0 {
 		cmEst = matched.Sisasolar / matched.Konsumsi
 	}
+	aliasDisplay := matched.Alias
+	if len(matched.Aliases) > 0 {
+		aliasSet := make(map[string]bool)
+		var list []string
+		if aliasDisplay != "" && aliasDisplay != "0" {
+			aliasSet[strings.ToLower(aliasDisplay)] = true
+			list = append(list, aliasDisplay)
+		}
+		for _, a := range matched.Aliases {
+			if !aliasSet[strings.ToLower(a)] {
+				aliasSet[strings.ToLower(a)] = true
+				list = append(list, a)
+			}
+		}
+		if len(list) > 0 {
+			aliasDisplay = strings.Join(list, ", ")
+		}
+	}
 	return fmt.Sprintf(
 		"🚜 *DATA UNIT: %s*\n"+
 			"------------------------------\n"+
@@ -1024,7 +1042,7 @@ func (b *WhatsAppBot) handleCommandCekUnit(parameter string) string {
 			"💡 _Data ini adalah data pembanding yang digunakan bot saat mendeteksi anomali laporan solar._",
 		matched.Unit,
 		matched.Unit,
-		matched.Alias,
+		aliasDisplay,
 		matched.Hm,
 		matched.Sisasolar,
 		cmEst,

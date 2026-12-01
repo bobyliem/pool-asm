@@ -16,13 +16,14 @@ import (
 
 // SolarUnit represents a row from dt_solar_unit used for matching
 type SolarUnit struct {
-	ID        int     `gorm:"column:id"`
-	Unit      string  `gorm:"column:unit"`
-	Alias     string  `gorm:"column:alias"`
-	Konsumsi  float64 `gorm:"column:konsumsi"`
-	Tangki    string  `gorm:"column:tangki"`
-	Hm        float64 `gorm:"column:hm"`
-	Sisasolar float64 `gorm:"column:sisasolar"`
+	ID        int      `gorm:"column:id"`
+	Unit      string   `gorm:"column:unit"`
+	Alias     string   `gorm:"column:alias"`
+	Aliases   []string `gorm:"-"` // alias tambahan dari tabel dt_solar_unit_alias (unit_id = dt_solar_unit.id)
+	Konsumsi  float64  `gorm:"column:konsumsi"`
+	Tangki    string   `gorm:"column:tangki"`
+	Hm        float64  `gorm:"column:hm"`
+	Sisasolar float64  `gorm:"column:sisasolar"`
 }
 
 // ParsedSolarReport represents a single parsed solar report from WA text
@@ -101,6 +102,35 @@ func loadSolarUnits(db *gorm.DB) []SolarUnit {
 		Select("id, unit, COALESCE(alias, '') as alias, konsumsi, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar").
 		Where("tangki = 'No'").
 		Find(&units)
+
+	if len(units) == 0 {
+		return units
+	}
+
+	idxByID := make(map[int]int, len(units))
+	for i, u := range units {
+		idxByID[u.ID] = i
+	}
+
+	var aliasRows []struct {
+		UnitID int    `gorm:"column:unit_id"`
+		Alias  string `gorm:"column:alias"`
+	}
+	if err := db.Table("dt_solar_unit_alias").
+		Select("unit_id, COALESCE(alias, '') as alias").
+		Where("alias IS NOT NULL AND alias != ''").
+		Find(&aliasRows).Error; err == nil {
+		for _, row := range aliasRows {
+			trimmed := strings.TrimSpace(row.Alias)
+			if trimmed == "" || trimmed == "0" {
+				continue
+			}
+			if idx, ok := idxByID[row.UnitID]; ok {
+				units[idx].Aliases = append(units[idx].Aliases, trimmed)
+			}
+		}
+	}
+
 	return units
 }
 
@@ -709,6 +739,50 @@ func matchUnit(rawUnit string, units []SolarUnit) (bool, SolarUnit) {
 		}
 	}
 
+	// 7. Fallback pencarian ke tabel dt_solar_unit_alias (unit_id -> dt_solar_unit.id)
+	if ok, matched := matchUnitFromAliases(rawAlpha, rawTokens, units); ok {
+		return true, matched
+	}
+
+	return false, SolarUnit{}
+}
+
+// matchUnitFromAliases mencari kecocokan input unit terhadap daftar alias dari dt_solar_unit_alias
+func matchUnitFromAliases(rawAlpha string, rawTokens []string, units []SolarUnit) (bool, SolarUnit) {
+	// 7a. Exact alphanumeric match
+	for _, u := range units {
+		for _, alias := range u.Aliases {
+			if aliasAlpha := stripNonAlphanumeric(alias); aliasAlpha != "" && rawAlpha == aliasAlpha {
+				return true, u
+			}
+		}
+	}
+	// 7b. Raw text contains alias
+	for _, u := range units {
+		for _, alias := range u.Aliases {
+			if aliasAlpha := stripNonAlphanumeric(alias); len(aliasAlpha) >= 3 && strings.Contains(rawAlpha, aliasAlpha) {
+				return true, u
+			}
+		}
+	}
+	// 7c. Alias contains raw text (min 4 char)
+	for _, u := range units {
+		for _, alias := range u.Aliases {
+			if aliasAlpha := stripNonAlphanumeric(alias); len(rawAlpha) >= 4 && strings.Contains(aliasAlpha, rawAlpha) {
+				return true, u
+			}
+		}
+	}
+	// 7d. Token subset match (tidak bergantung urutan kata)
+	if len(rawTokens) >= 2 {
+		for _, u := range units {
+			for _, alias := range u.Aliases {
+				if tokensSubset(rawTokens, tokenizeAlphanumeric(alias)) {
+					return true, u
+				}
+			}
+		}
+	}
 	return false, SolarUnit{}
 }
 
