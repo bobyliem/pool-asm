@@ -563,3 +563,37 @@ HM:07466.1
 	t.Logf("✓ Sample 3b OK: Unit=%s Awal=%s Isi=%s (%.1fL) Akhir=%s",
 		r3b.Unit, r3b.IAwal, r3b.IIsi, r3b.Isi, r3b.IAkhir)
 }
+
+
+func TestDtSolarUnitAliasLookup(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	// Insert temporary custom alias in dt_solar_unit_alias for unit_id = 8 (KOB 04)
+	customAlias := "EXCAVATOR KUNING PION"
+	if err := db.Exec("INSERT INTO dt_solar_unit_alias (unit_id, alias) VALUES (?, ?)", 8, customAlias).Error; err != nil {
+		t.Fatalf("Gagal insert test alias: %v", err)
+	}
+	defer func() {
+		db.Exec("DELETE FROM dt_solar_unit_alias WHERE unit_id = ? AND alias = ?", 8, customAlias)
+	}()
+
+	now := time.Now()
+	msg := `Laporan Solar
+Tanggal: 01/12/2026
+Unit: excavator.kuning pion
+HM: 7500.5
+Colokan: 45 cm`
+
+	res := whatsapp.ParseSolarWA(db, msg, &now)
+	if len(res.Errors) > 0 || len(res.Reports) != 1 {
+		t.Fatalf("Gagal parse unit dari dt_solar_unit_alias: reports=%d errors=%v", len(res.Reports), res.Errors)
+	}
+	if res.Reports[0].Unit != "KOB 04" {
+		t.Fatalf("Expected Unit KOB 04, got %s", res.Reports[0].Unit)
+	}
+	t.Logf("✓ Alias custom '%s' berhasil resolve ke Unit=%s via dt_solar_unit_alias", res.Reports[0].RawUnit, res.Reports[0].Unit)
+}
