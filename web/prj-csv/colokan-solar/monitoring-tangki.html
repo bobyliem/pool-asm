@@ -112,24 +112,20 @@
           </div>
         </div>
 
-        <!-- Row 2: Compact Metrics Frame (SALDO TERKINI, KETAHANAN STOK, ESTIMASI HABIS, OUTFLOW, REFILL) -->
+        <!-- Row 2: Compact Metrics Frame (TOTAL PENGISIAN TANGKI, TOTAL SUPPLY UNIT, TOTAL PAKAI UNIT, UNIT DILAYANI, STATUS TANGKI) -->
         <div id="compactMetricsContainer" class="pt-1.5">
           <!-- Rendered dynamically with low height -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
-              <span class="text-[9px] font-bold text-slate-500 block uppercase">Saldo Terkini</span>
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">Total Pengisian Tangki</span>
               <span class="text-xs font-extrabold text-slate-900 block font-mono">-</span>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
-              <span class="text-[9px] font-bold text-slate-500 block uppercase">Ketahanan Stok</span>
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">Total Supply Unit</span>
               <span class="text-xs font-extrabold text-slate-900 block font-mono">-</span>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
-              <span class="text-[9px] font-bold text-slate-500 block uppercase">Estimasi Habis</span>
-              <span class="text-xs font-bold text-slate-800 block">-</span>
-            </div>
-            <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
-              <span class="text-[9px] font-bold text-slate-500 block uppercase">Burn Rate Outflow</span>
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">Total Pakai Unit</span>
               <span class="text-xs font-bold text-slate-800 block">-</span>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
@@ -137,7 +133,7 @@
               <span class="text-xs font-bold text-slate-800 block">-</span>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
-              <span class="text-[9px] font-bold text-slate-500 block uppercase">Refill Terakhir</span>
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">Status Tangki</span>
               <span class="text-xs font-bold text-slate-800 block">-</span>
             </div>
           </div>
@@ -542,30 +538,24 @@
               </div>
             </div>
 
-            <!-- 6 Compact Metric Pills with Reduced Height -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
-              <!-- Saldo Terkini -->
+            <!-- 5 Compact Metric Pills with Reduced Height -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
+              <!-- Total Pengisian Tangki -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
-                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">SALDO TERKINI</span>
-                <span class="text-xs font-black text-slate-900 block font-mono leading-none my-0.5">${formatNum(t.current_stock, 1)} <span class="text-[9px] font-semibold text-slate-600 font-sans">L</span></span>
+                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL PENGISIAN TANGKI</span>
+                <span class="text-xs font-black text-slate-900 block font-mono leading-none my-0.5">${formatNum(t.total_pengisian_tangki, 1)} <span class="text-[9px] font-semibold text-slate-600 font-sans">L</span></span>
               </div>
 
-              <!-- Ketahanan Stok -->
+              <!-- Total Supply Unit -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
-                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">KETAHANAN STOK</span>
-                <span class="text-xs ${supplyColor} block font-mono leading-none my-0.5">${t.days_of_supply} <span class="text-[9px] font-sans font-bold">Hari</span></span>
+                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL SUPPLY UNIT</span>
+                <span class="text-xs font-black text-emerald-700 block font-mono leading-none my-0.5">${formatNum(t.total_supply_unit, 1)} <span class="text-[9px] font-semibold text-emerald-600 font-sans">L</span></span>
               </div>
 
-              <!-- Estimasi Habis -->
+              <!-- Total Pakai Unit -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
-                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">ESTIMASI HABIS</span>
-                <span class="text-[10.5px] font-extrabold text-slate-800 block leading-none my-0.5">${t.run_out_date || '-'}</span>
-              </div>
-
-              <!-- Burn Rate Outflow -->
-              <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
-                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">AVG OUTFLOW</span>
-                <span class="text-xs font-bold text-slate-800 block font-mono leading-none my-0.5">${formatNum(t.avg_daily_burn, 1)} <span class="text-[9px] font-sans text-slate-500">L/hr</span></span>
+                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL PAKAI UNIT</span>
+                <span class="text-xs font-black text-rose-700 block font-mono leading-none my-0.5">${formatNum(t.total_pakai_unit, 1)} <span class="text-[9px] font-semibold text-rose-600 font-sans">L</span></span>
               </div>
 
               <!-- Unit Dilayani -->
@@ -653,14 +643,14 @@
           ${relatedUnits.map(u => {
             const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
             let h = `
-              <th ${isPionInCCK ? '' : 'colspan="2"'} class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
+              <th ${isPionInCCK ? '' : 'colspan="3"'} class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
                 ${u}
               </th>
             `;
             if (isPionInCCK) {
               h += `
                 <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-indigo-100/80 text-indigo-900 font-black whitespace-nowrap tracking-wide">
-                  TOTAL UNIT Non Tangki
+                  TOTAL UNIT CICANGKAL
                 </th>
               `;
             }
@@ -668,7 +658,7 @@
           }).join('')}
         </tr>
 
-        <!-- Baris Header 2 (Sub-Kolom: SaldoAwal, In, Out, SaldoAkhir, Total Isi, Total Pakai, Isi, Pakai) -->
+        <!-- Baris Header 2 (Sub-Kolom: SaldoAwal, In, Out, SaldoAkhir, Total Isi, Total Pakai, Isi, Pakai, Sisa) -->
         <tr class="bg-slate-50 text-[9.5px] border-b border-slate-300 font-bold select-none">
           <!-- Mutasi BBM Tangki -->
           <th class="py-0.5 px-2 text-right border-r border-slate-200 text-slate-700 whitespace-nowrap w-24">SaldoAwal</th>
@@ -695,7 +685,8 @@
             } else {
               sub = `
                 <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-700 whitespace-nowrap w-16">Isi</th>
-                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-700 whitespace-nowrap w-16">Pakai</th>
+                <th class="py-0.5 px-2 text-right border-r border-slate-200 text-rose-700 whitespace-nowrap w-16">Pakai</th>
+                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-50/40 whitespace-nowrap w-16">Sisa</th>
               `;
             }
             return sub;
@@ -709,11 +700,7 @@
         let totalCol = 6;
         if (!isCCK) totalCol += 2;
         relatedUnits.forEach(u => {
-          if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
-            totalCol += 3;
-          } else {
-            totalCol += 2;
-          }
+          totalCol += 3;
         });
         tbody.innerHTML = `
           <tr>
@@ -790,14 +777,17 @@
             <td class="py-0.5 px-2 text-right border-r border-slate-300 ${totPakaiClass}">${formatNum(row.total_pakai_unit, 1)}</td>
             ` : ''}
             ${relatedUnits.map(u => {
-              const val = row.units_detail?.[u] || { isi: 0, pakai: 0 };
+              const val = row.units_detail?.[u] || { isi: 0, pakai: 0, saldo_akhir: 0 };
               unitSums[u].isi += (val.isi || 0);
               unitSums[u].pakai += (val.pakai || 0);
 
               const isiText = val.isi > 0 ? formatNum(val.isi, 1) : '-';
               const pakaiText = val.pakai > 0 ? formatNum(val.pakai, 1) : '-';
+              const sisaVal = val.saldo_akhir || 0;
+              const sisaText = formatNum(sisaVal, 1);
               const isiClass = val.isi > 0 ? 'font-bold text-emerald-700 bg-emerald-50/20' : 'text-slate-300';
               const pakaiClass = val.pakai > 0 ? 'font-bold text-rose-700 bg-rose-50/20' : 'text-slate-300';
+              const sisaClass = sisaVal > 0 ? 'font-bold text-blue-900 bg-blue-50/20' : 'text-slate-400 bg-blue-50/10';
               
               const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
               let cell = '';
@@ -818,7 +808,8 @@
               } else {
                 cell = `
                   <td class="py-0.5 px-2 text-right border-r border-slate-100 ${isiClass}">${isiText}</td>
-                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${pakaiClass}">${pakaiText}</td>
+                  <td class="py-0.5 px-2 text-right border-r border-slate-100 ${pakaiClass}">${pakaiText}</td>
+                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${sisaClass}">${sisaText}</td>
                 `;
               }
               return cell;
@@ -862,7 +853,8 @@
               } else {
                 fCell = `
                   <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
-                  <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
+                  <td class="py-1 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
+                  <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-100/40 font-mono">-</td>
                 `;
               }
               return fCell;
@@ -963,11 +955,11 @@
           ['MONITORING & KETAHANAN STOK TANGKI SOLAR'],
           ['Tanggal Export', new Date().toLocaleString('id-ID')],
           [],
-          ['Tangki', 'Area', 'Saldo Terkini (L)', 'Burn Rate Harian (L/Hari)', 'Ketahanan Stok (Hari)', 'Estimasi Run-Out', 'Status', 'Unit Terkait', 'Refill Terakhir', 'Qty Refill (L)']
+          ['Tangki', 'Area', 'Total Pengisian Tangki (L)', 'Total Supply Unit (L)', 'Total Pakai Unit (L)', 'Unit Terkait', 'Status', 'Refill Terakhir', 'Qty Refill (L)']
         ];
         cachedData.tank_summaries.forEach(t => {
           wsSummaryData.push([
-            t.unit, t.area, t.current_stock, t.avg_daily_burn, t.days_of_supply, t.run_out_date, t.status, t.unit_count, t.last_refill_date, t.last_refill_qty
+            t.unit, t.area, t.total_pengisian_tangki || 0, t.total_supply_unit || 0, t.total_pakai_unit || 0, t.unit_count, t.status, t.last_refill_date, t.last_refill_qty
           ]);
         });
         const wsSummary = XLSX.utils.aoa_to_sheet(wsSummaryData);
@@ -979,13 +971,18 @@
         const relUnits = cachedData.related_units || [];
         const isCCK = (selectedTangki === 'TANGKI-CCK');
         const headerRow = [
-          'Tanggal', 'Tangki', 'SaldoAwal (L)', 'IN (L)', 'OUT (L)', 'SaldoAkhir (L)',
-          'Total Isi Unit (L)', 'Total Pakai Unit (L)'
+          'Tanggal', 'Tangki', 'SaldoAwal (L)', 'IN (L)', 'OUT (L)', 'SaldoAkhir (L)'
         ];
+        if (!isCCK) {
+          headerRow.push('Total Isi Unit (L)', 'Total Pakai Unit (L)');
+        }
         relUnits.forEach(u => {
-          headerRow.push(`${u} (Isi)`, `${u} (Pakai)`);
-          if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
-            headerRow.push('TOTAL UNIT Non Tangki (Isi)', 'TOTAL UNIT Non Tangki (Pakai)');
+          const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
+          if (isPionInCCK) {
+            headerRow.push(`${u} (Isi)`);
+            headerRow.push('TOTAL UNIT CICANGKAL (Total Isi)', 'TOTAL UNIT CICANGKAL (Total Pakai)');
+          } else {
+            headerRow.push(`${u} (Isi)`, `${u} (Pakai)`, `${u} (Sisa)`);
           }
         });
 
@@ -998,13 +995,16 @@
 
         cachedData.items.forEach(i => {
           const rowData = [
-            i.tgl, i.unit, i.saldo_awal, i.isi, i.pakai, i.saldo_akhir,
-            i.total_isi_unit || 0, i.total_pakai_unit || 0
+            i.tgl, i.unit, i.saldo_awal, i.isi, i.pakai, i.saldo_akhir
           ];
+          if (!isCCK) {
+            rowData.push(i.total_isi_unit || 0, i.total_pakai_unit || 0);
+          }
           relUnits.forEach(u => {
-            const val = i.units_detail?.[u] || { isi: 0, pakai: 0 };
-            rowData.push(val.isi || 0, val.pakai || 0);
-            if (isCCK && u.toUpperCase() === 'TANGKI-PION') {
+            const val = i.units_detail?.[u] || { isi: 0, pakai: 0, saldo_akhir: 0 };
+            const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
+            if (isPionInCCK) {
+              rowData.push(val.isi || 0);
               let ntIsi = i.total_isi_non_tangki;
               let ntPakai = i.total_pakai_non_tangki;
               if (ntIsi === undefined || ntPakai === undefined) {
@@ -1019,6 +1019,8 @@
                 });
               }
               rowData.push(ntIsi || 0, ntPakai || 0);
+            } else {
+              rowData.push(val.isi || 0, val.pakai || 0, val.saldo_akhir || 0);
             }
           });
           wsLedgerData.push(rowData);

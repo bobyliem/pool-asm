@@ -779,17 +779,34 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 	}
 
 	type TankRow struct {
+		ID   int
 		Unit string
 		Area string
 	}
 	var tankRows []TankRow
-	if err := tankQuery.Select("unit, area").Order("area ASC, unit ASC").Scan(&tankRows).Error; err != nil {
+	if err := tankQuery.Select("id, unit, area").Order("area ASC, unit ASC").Scan(&tankRows).Error; err != nil {
 		return nil, nil, 0, nil, nil, err
 	}
 
 	now := time.Now()
 	var tankSummaries []models.TangkiStatusSummary
 	var projections []models.TangkiProjectionItem
+
+	// Build date filter conditions for period totals on summary cards
+	var summaryDateConds []string
+	var summaryDateArgs []interface{}
+	if filter.TglAwal != "" {
+		summaryDateConds = append(summaryDateConds, "tgl >= ?")
+		summaryDateArgs = append(summaryDateArgs, filter.TglAwal)
+	}
+	if filter.TglAkhir != "" {
+		summaryDateConds = append(summaryDateConds, "tgl <= ?")
+		summaryDateArgs = append(summaryDateArgs, filter.TglAkhir)
+	}
+	summaryDateSQL := ""
+	if len(summaryDateConds) > 0 {
+		summaryDateSQL = " AND " + strings.Join(summaryDateConds, " AND ")
+	}
 
 	// 2. Evaluasi status & ketahanan stok tiap tangki
 	for _, tr := range tankRows {
@@ -815,8 +832,38 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 
 		// Jumlah unit yang mengambil suplai dari tangki ini (induk = tank.id)
 		var unitCount int
-		_ = r.db.Raw("SELECT COUNT(*) FROM dt_solar_unit WHERE induk = (SELECT id FROM dt_solar_unit WHERE unit = ? LIMIT 1)", tr.Unit).Row().Scan(&unitCount)
+		_ = r.db.Raw("SELECT COUNT(*) FROM dt_solar_unit WHERE induk = ?", tr.ID).Row().Scan(&unitCount)
 		summary.UnitCount = unitCount
+
+		// Total Pengisian Tangki pada rentang tanggal terpilih
+		var totalPengisian float64
+		inArgs := append([]interface{}{tr.Unit}, summaryDateArgs...)
+		_ = r.db.Raw("SELECT ROUND(COALESCE(SUM(isi), 0), 1) FROM dt_solar_summary WHERE unit = ?"+summaryDateSQL, inArgs...).Row().Scan(&totalPengisian)
+		summary.TotalPengisianTangki = totalPengisian
+
+		// Total Supply & Pakai Unit Non-Tangki pada rentang tanggal terpilih
+		var nonTankUnits []string
+		_ = r.db.Raw("SELECT unit FROM dt_solar_unit WHERE induk = ? AND tangki = 'No'", tr.ID).Scan(&nonTankUnits)
+		if len(nonTankUnits) > 0 {
+			var supplyTot, pakaiTot float64
+			unitTotArgs := append([]interface{}{nonTankUnits, tr.Unit}, summaryDateArgs...)
+			_ = r.db.Raw(`
+				SELECT ROUND(COALESCE(SUM(d_isi), 0), 1) AS total_supply,
+				       ROUND(COALESCE(SUM(d_pakai), 0), 1) AS total_pakai
+				FROM (
+					SELECT tgl, unit,
+					       ROUND(COALESCE(SUM(CASE WHEN isi > 0 THEN isi ELSE 0 END), 0), 1) AS d_isi,
+					       ROUND(COALESCE(SUM(CASE WHEN isi < 0 THEN -isi ELSE 0 END), 0), 1) AS d_pakai
+					FROM dt_solar_his
+					WHERE unit IN (?)
+					  AND tgl IN (SELECT tgl FROM dt_solar_summary WHERE unit = ?`+summaryDateSQL+`)
+					  AND (note IS NULL OR UPPER(TRIM(note)) NOT LIKE '%ADJ%')
+					GROUP BY tgl, unit
+				) t
+			`, unitTotArgs...).Row().Scan(&supplyTot, &pakaiTot)
+			summary.TotalSupplyUnit = supplyTot
+			summary.TotalPakaiUnit = pakaiTot
+		}
 
 		// Pengisian/Refill terakhir tangki dari supplier
 		var lastRefillDate string
@@ -1063,6 +1110,47 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 			}
 		}
 
+		// Query carry-forward saldoakhir terakhir per unit (tgl <= row.Tgl ORDER BY tgl DESC, id DESC LIMIT 1)
+		maxTgl := ""
+		for _, t := range tglList {
+			if t > maxTgl {
+				maxTgl = t
+			}
+		}
+		type UnitSaldoRow struct {
+			Tgl        string  `gorm:"column:tgl"`
+			Unit       string  `gorm:"column:unit"`
+			SaldoAkhir float64 `gorm:"column:saldoakhir"`
+		}
+		var saldoRows []UnitSaldoRow
+		if maxTgl != "" {
+			_ = r.db.Raw(`
+				SELECT COALESCE(DATE_FORMAT(tgl, '%Y-%m-%d'), '') as tgl,
+				       unit,
+				       ROUND(COALESCE(saldoakhir, 0), 1) as saldoakhir
+				FROM dt_solar_summary
+				WHERE unit IN (?) AND tgl <= ?
+				ORDER BY unit ASC, tgl ASC, id ASC
+			`, relatedUnits, maxTgl).Scan(&saldoRows).Error
+		}
+		saldoHistoryByUnit := make(map[string][]UnitSaldoRow)
+		for _, sr := range saldoRows {
+			saldoHistoryByUnit[sr.Unit] = append(saldoHistoryByUnit[sr.Unit], sr)
+		}
+		lookupLastSaldo := func(unitName, targetTgl string) float64 {
+			hist := saldoHistoryByUnit[unitName]
+			if len(hist) == 0 || targetTgl == "" {
+				return 0
+			}
+			idx := sort.Search(len(hist), func(j int) bool {
+				return hist[j].Tgl > targetTgl
+			})
+			if idx == 0 {
+				return 0
+			}
+			return hist[idx-1].SaldoAkhir
+		}
+
 		for i := range items {
 			var totIsi float64
 			var totPakai float64
@@ -1075,6 +1163,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 				if dMap, ok := dateUnitMap[items[i].Tgl]; ok {
 					val = dMap[ru]
 				}
+				val.SaldoAkhir = lookupLastSaldo(ru, items[i].Tgl)
 				detail[ru] = val
 				totIsi += val.Isi
 				totPakai += val.Pakai

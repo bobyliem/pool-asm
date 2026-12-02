@@ -260,14 +260,18 @@ type TangkiStatusSummary struct {
 	RunOutDate     string  `json:"run_out_date"`
 	Status         string  `json:"status"`       // "AMAN", "WASPADA", "KRITIS"
 	StatusColor    string  `json:"status_color"` // "emerald", "amber", "rose"
-	UnitCount      int     `json:"unit_count"`
-	LastRefillDate string  `json:"last_refill_date"`
-	LastRefillQty  float64 `json:"last_refill_qty"`
+	UnitCount            int     `json:"unit_count"`
+	LastRefillDate       string  `json:"last_refill_date"`
+	LastRefillQty        float64 `json:"last_refill_qty"`
+	TotalPengisianTangki float64 `json:"total_pengisian_tangki"`
+	TotalSupplyUnit      float64 `json:"total_supply_unit"`
+	TotalPakaiUnit       float64 `json:"total_pakai_unit"`
 }
 
 type UnitIsiPakai struct {
-	Isi   float64 `json:"isi"`
-	Pakai float64 `json:"pakai"`
+	Isi        float64 `json:"isi"`
+	Pakai      float64 `json:"pakai"`
+	SaldoAkhir float64 `json:"saldo_akhir"`
 }
 
 type LaporanMonitoringTangkiItem struct {
