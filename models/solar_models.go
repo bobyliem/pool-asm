@@ -264,11 +264,14 @@ type TangkiStatusSummary struct {
 	LastRefillDate       string  `json:"last_refill_date"`
 	LastRefillQty        float64 `json:"last_refill_qty"`
 	TotalPengisianTangki float64 `json:"total_pengisian_tangki"`
+	SaldoAwalPeriod      float64 `json:"saldo_awal_period"`
+	SaldoAkhirPeriod     float64 `json:"saldo_akhir_period"`
 	TotalSupplyUnit      float64 `json:"total_supply_unit"`
 	TotalPakaiUnit       float64 `json:"total_pakai_unit"`
 }
 
 type UnitIsiPakai struct {
+	SaldoAwal  float64 `json:"saldo_awal"`
 	Isi        float64 `json:"isi"`
 	Pakai      float64 `json:"pakai"`
 	SaldoAkhir float64 `json:"saldo_akhir"`
@@ -282,12 +285,15 @@ type LaporanMonitoringTangkiItem struct {
 	SaldoAwal      float64                 `json:"saldo_awal" gorm:"column:saldo_awal"`
 	Isi            float64                 `json:"isi" gorm:"column:isi"`
 	Pakai          float64                 `json:"pakai" gorm:"column:pakai"`
+	Adj            float64                 `json:"adj" gorm:"-"`
 	SaldoAkhir     float64                 `json:"saldo_akhir" gorm:"column:saldo_akhir"`
 	RincianUnit    string                  `json:"rincian_unit" gorm:"column:rincian_unit"`
 	TotalIsiUnit        float64                 `json:"total_isi_unit" gorm:"-"`
 	TotalPakaiUnit      float64                 `json:"total_pakai_unit" gorm:"-"`
+	TotalSisaUnit       float64                 `json:"total_sisa_unit" gorm:"-"`
 	TotalIsiNonTangki   float64                 `json:"total_isi_non_tangki" gorm:"-"`
 	TotalPakaiNonTangki float64                 `json:"total_pakai_non_tangki" gorm:"-"`
+	TotalSisaNonTangki  float64                 `json:"total_sisa_non_tangki" gorm:"-"`
 	UnitsDetail         map[string]UnitIsiPakai `json:"units_detail" gorm:"-"`
 }
 

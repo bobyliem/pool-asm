@@ -767,6 +767,7 @@ func HandleCommandPendingHarian2(db *gorm.DB) string {
 			SELECT site, a.plate_number AS nopol, a.category AS purpose
 			FROM imp_service_order a
 			WHERE LENGTH(IFNULL(a.completed_at,''))=0
+				AND a.statue <> 'Canceled'
 			GROUP BY site, a.plate_number, a.category, a.visitor_id
 
 			UNION

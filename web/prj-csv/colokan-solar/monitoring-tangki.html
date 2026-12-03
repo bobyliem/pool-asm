@@ -112,12 +112,20 @@
           </div>
         </div>
 
-        <!-- Row 2: Compact Metrics Frame (TOTAL PENGISIAN TANGKI, TOTAL SUPPLY UNIT, TOTAL PAKAI UNIT, UNIT DILAYANI, STATUS TANGKI) -->
+        <!-- Row 2: Compact Metrics Frame (SALDOAWAL, TOTAL ISI TANGKI, SALDOAKHIR, TOTAL SUPPLY UNIT, TOTAL PAKAI UNIT, UNIT DILAYANI, STATUS TANGKI) -->
         <div id="compactMetricsContainer" class="pt-1.5">
           <!-- Rendered dynamically with low height -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
-              <span class="text-[9px] font-bold text-slate-500 block uppercase">Total Pengisian Tangki</span>
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">SaldoAwal</span>
+              <span class="text-xs font-extrabold text-slate-900 block font-mono">-</span>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">Total Isi Tangki</span>
+              <span class="text-xs font-extrabold text-slate-900 block font-mono">-</span>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
+              <span class="text-[9px] font-bold text-slate-500 block uppercase">SaldoAkhir</span>
               <span class="text-xs font-extrabold text-slate-900 block font-mono">-</span>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-center">
@@ -538,12 +546,24 @@
               </div>
             </div>
 
-            <!-- 5 Compact Metric Pills with Reduced Height -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
-              <!-- Total Pengisian Tangki -->
+            <!-- 7 Compact Metric Pills with Reduced Height -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+              <!-- SaldoAwal -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
-                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL PENGISIAN TANGKI</span>
+                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">SALDOAWAL</span>
+                <span class="text-xs font-black text-slate-800 block font-mono leading-none my-0.5">${formatNum(t.saldo_awal_period, 1)} <span class="text-[9px] font-semibold text-slate-500 font-sans">L</span></span>
+              </div>
+
+              <!-- Total Isi Tangki -->
+              <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
+                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL ISI TANGKI</span>
                 <span class="text-xs font-black text-slate-900 block font-mono leading-none my-0.5">${formatNum(t.total_pengisian_tangki, 1)} <span class="text-[9px] font-semibold text-slate-600 font-sans">L</span></span>
+              </div>
+
+              <!-- SaldoAkhir -->
+              <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
+                <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">SALDOAKHIR</span>
+                <span class="text-xs font-black text-blue-900 block font-mono leading-none my-0.5">${formatNum(t.saldo_akhir_period, 1)} <span class="text-[9px] font-semibold text-blue-600 font-sans">L</span></span>
               </div>
 
               <!-- Total Supply Unit -->
@@ -632,24 +652,24 @@
         <tr class="border-b border-slate-300 bg-slate-100 text-slate-800 font-extrabold select-none">
           <th rowspan="2" class="py-1 px-2 border-r border-slate-300 text-center whitespace-nowrap w-24">Tanggal</th>
           <th rowspan="2" class="py-1 px-2 border-r border-slate-300 text-center whitespace-nowrap w-28">Tangki</th>
-          <th colspan="4" class="py-1 px-2 border-r border-slate-300 text-center bg-amber-100/70 text-amber-900 font-black tracking-wide">
+          <th colspan="5" class="py-1 px-2 border-r border-slate-300 text-center bg-amber-100/70 text-amber-900 font-black tracking-wide">
             Mutasi BBM Tangki
           </th>
           ${!isCCK ? `
-          <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-blue-100/70 text-blue-900 font-black tracking-wide">
+          <th colspan="3" class="py-1 px-2 border-r border-slate-300 text-center bg-blue-100/70 text-blue-900 font-black tracking-wide">
             Total Unit Terkait
           </th>
           ` : ''}
           ${relatedUnits.map(u => {
             const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
             let h = `
-              <th ${isPionInCCK ? '' : 'colspan="3"'} class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
+              <th ${isPionInCCK ? '' : 'colspan="4"'} class="py-1 px-2 border-r border-slate-300 text-center bg-slate-200/80 text-slate-800 font-black whitespace-nowrap tracking-wide">
                 ${u}
               </th>
             `;
             if (isPionInCCK) {
               h += `
-                <th colspan="2" class="py-1 px-2 border-r border-slate-300 text-center bg-indigo-100/80 text-indigo-900 font-black whitespace-nowrap tracking-wide">
+                <th colspan="3" class="py-1 px-2 border-r border-slate-300 text-center bg-indigo-100/80 text-indigo-900 font-black whitespace-nowrap tracking-wide">
                   TOTAL UNIT CICANGKAL
                 </th>
               `;
@@ -658,18 +678,20 @@
           }).join('')}
         </tr>
 
-        <!-- Baris Header 2 (Sub-Kolom: SaldoAwal, In, Out, SaldoAkhir, Total Isi, Total Pakai, Isi, Pakai, Sisa) -->
+        <!-- Baris Header 2 (Sub-Kolom: SaldoAwal, In, Out, ADJ, SaldoAkhir, Total Isi, Total Pakai, Total Sisa, Awal, Isi, Pakai, Sisa) -->
         <tr class="bg-slate-50 text-[9.5px] border-b border-slate-300 font-bold select-none">
           <!-- Mutasi BBM Tangki -->
           <th class="py-0.5 px-2 text-right border-r border-slate-200 text-slate-700 whitespace-nowrap w-24">SaldoAwal</th>
           <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-50/50 whitespace-nowrap w-20">In</th>
           <th class="py-0.5 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-50/50 whitespace-nowrap w-20">Out</th>
+          <th class="py-0.5 px-2 text-right border-r border-slate-200 text-amber-800 bg-amber-50/50 whitespace-nowrap w-20">ADJ</th>
           <th class="py-0.5 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-50/50 whitespace-nowrap w-24">SaldoAkhir</th>
 
           <!-- Total Unit Terkait -->
           ${!isCCK ? `
           <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-50/40 whitespace-nowrap w-20">Total Isi</th>
-          <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-50/40 whitespace-nowrap w-20">Total Pakai</th>
+          <th class="py-0.5 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-50/40 whitespace-nowrap w-20">Total Pakai</th>
+          <th class="py-0.5 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-50/40 whitespace-nowrap w-20">Total Sisa</th>
           ` : ''}
 
           <!-- Per Unit Terkait -->
@@ -680,10 +702,12 @@
               sub = `
                 <th class="py-0.5 px-2 text-right border-r border-slate-300 text-emerald-700 whitespace-nowrap w-16">Isi</th>
                 <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-50/50 whitespace-nowrap w-20">Total Isi</th>
-                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-50/50 whitespace-nowrap w-20">Total Pakai</th>
+                <th class="py-0.5 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-50/50 whitespace-nowrap w-20">Total Pakai</th>
+                <th class="py-0.5 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-50/50 whitespace-nowrap w-20">Total Sisa</th>
               `;
             } else {
               sub = `
+                <th class="py-0.5 px-2 text-right border-r border-slate-200 text-slate-700 whitespace-nowrap w-16">Awal</th>
                 <th class="py-0.5 px-2 text-right border-r border-slate-200 text-emerald-700 whitespace-nowrap w-16">Isi</th>
                 <th class="py-0.5 px-2 text-right border-r border-slate-200 text-rose-700 whitespace-nowrap w-16">Pakai</th>
                 <th class="py-0.5 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-50/40 whitespace-nowrap w-16">Sisa</th>
@@ -697,10 +721,10 @@
 
       // Render Body Rows
       if (!items || items.length === 0) {
-        let totalCol = 6;
-        if (!isCCK) totalCol += 2;
+        let totalCol = 7;
+        if (!isCCK) totalCol += 3;
         relatedUnits.forEach(u => {
-          totalCol += 3;
+          totalCol += 4;
         });
         tbody.innerHTML = `
           <tr>
@@ -716,6 +740,7 @@
 
       let sumIn = 0;
       let sumOut = 0;
+      let sumAdj = 0;
       let sumTotalIsi = 0;
       let sumTotalPakai = 0;
       let sumNonTangkiIsi = 0;
@@ -729,40 +754,39 @@
       items.forEach(row => {
         sumIn += (row.isi || 0);
         sumOut += (row.pakai || 0);
+        sumAdj += (row.adj || 0);
         sumTotalIsi += (row.total_isi_unit || 0);
         sumTotalPakai += (row.total_pakai_unit || 0);
 
         let nonTangkiIsi = row.total_isi_non_tangki;
         let nonTangkiPakai = row.total_pakai_non_tangki;
-        if (nonTangkiIsi === undefined || nonTangkiPakai === undefined) {
+        let nonTangkiSisa = row.total_sisa_non_tangki;
+        if (nonTangkiIsi === undefined || nonTangkiPakai === undefined || nonTangkiSisa === undefined) {
           nonTangkiIsi = 0;
           nonTangkiPakai = 0;
+          nonTangkiSisa = 0;
           relatedUnits.forEach(u => {
             if (u.toUpperCase() !== 'TANGKI-PION') {
-              const v = row.units_detail?.[u] || { isi: 0, pakai: 0 };
+              const v = row.units_detail?.[u] || { isi: 0, pakai: 0, saldo_akhir: 0 };
               nonTangkiIsi += (v.isi || 0);
               nonTangkiPakai += (v.pakai || 0);
+              nonTangkiSisa += (v.saldo_akhir || 0);
             }
           });
         }
         sumNonTangkiIsi += nonTangkiIsi;
         sumNonTangkiPakai += nonTangkiPakai;
 
-        const outVal = Math.round((row.pakai || 0) * 10) / 10;
-        const totIsiVal = Math.round((row.total_isi_unit || 0) * 10) / 10;
-        const isDiff = Math.abs(outVal - totIsiVal) >= 0.1;
-
         const inClass = row.isi > 0 ? 'font-bold text-emerald-700 bg-emerald-50/40' : 'text-slate-400';
         const outClass = row.pakai > 0 ? 'font-bold text-rose-700 bg-rose-50/40' : 'text-slate-400';
-        
-        let totIsiClass = row.total_isi_unit > 0 ? 'font-bold text-emerald-700 bg-emerald-50/30' : 'text-slate-400';
-        let totIsiTitle = '';
-        if (isDiff) {
-          totIsiClass = 'font-bold text-rose-600 bg-rose-50/60 line-through decoration-rose-600 decoration-2';
-          totIsiTitle = `title="Tidak Cocok: Out Tangki (${formatNum(outVal, 1)}) vs Total Isi Unit (${formatNum(totIsiVal, 1)})"`;
-        }
+        const adjVal = row.adj || 0;
+        const adjText = adjVal !== 0 ? (adjVal > 0 ? '+' + formatNum(adjVal, 1) : formatNum(adjVal, 1)) : '-';
+        const adjClass = adjVal !== 0 ? 'font-bold text-amber-700 bg-amber-50/40' : 'text-slate-400';
 
+        const totIsiClass = row.total_isi_unit > 0 ? 'font-bold text-emerald-700 bg-emerald-50/30' : 'text-slate-400';
         const totPakaiClass = row.total_pakai_unit > 0 ? 'font-bold text-rose-700 bg-rose-50/30' : 'text-slate-400';
+        const totSisaVal = row.total_sisa_unit !== undefined ? row.total_sisa_unit : nonTangkiSisa;
+        const totSisaClass = totSisaVal > 0 ? 'font-bold text-blue-900 bg-blue-50/30' : 'text-slate-400 bg-blue-50/10';
 
         bodyHtml += `
           <tr class="hover:bg-amber-50/30 transition">
@@ -771,20 +795,25 @@
             <td class="py-0.5 px-2 text-right border-r border-slate-100 font-medium text-slate-700">${formatNum(row.saldo_awal, 1)}</td>
             <td class="py-0.5 px-2 text-right border-r border-slate-100 ${inClass}">${formatNum(row.isi, 1)}</td>
             <td class="py-0.5 px-2 text-right border-r border-slate-100 ${outClass}">${formatNum(row.pakai, 1)}</td>
+            <td class="py-0.5 px-2 text-right border-r border-slate-100 ${adjClass}">${adjText}</td>
             <td class="py-0.5 px-2 text-right border-r border-slate-300 font-bold text-slate-900 bg-blue-50/20">${formatNum(row.saldo_akhir, 1)}</td>
             ${!isCCK ? `
-            <td class="py-0.5 px-2 text-right border-r border-slate-100 ${totIsiClass}" ${totIsiTitle}>${formatNum(row.total_isi_unit, 1)}</td>
-            <td class="py-0.5 px-2 text-right border-r border-slate-300 ${totPakaiClass}">${formatNum(row.total_pakai_unit, 1)}</td>
+            <td class="py-0.5 px-2 text-right border-r border-slate-100 ${totIsiClass}">${formatNum(row.total_isi_unit, 1)}</td>
+            <td class="py-0.5 px-2 text-right border-r border-slate-100 ${totPakaiClass}">${formatNum(row.total_pakai_unit, 1)}</td>
+            <td class="py-0.5 px-2 text-right border-r border-slate-300 ${totSisaClass} font-mono">${formatNum(totSisaVal, 1)}</td>
             ` : ''}
             ${relatedUnits.map(u => {
-              const val = row.units_detail?.[u] || { isi: 0, pakai: 0, saldo_akhir: 0 };
+              const val = row.units_detail?.[u] || { saldo_awal: 0, isi: 0, pakai: 0, saldo_akhir: 0 };
               unitSums[u].isi += (val.isi || 0);
               unitSums[u].pakai += (val.pakai || 0);
 
+              const awalVal = val.saldo_awal || 0;
+              const awalText = formatNum(awalVal, 1);
               const isiText = val.isi > 0 ? formatNum(val.isi, 1) : '-';
               const pakaiText = val.pakai > 0 ? formatNum(val.pakai, 1) : '-';
               const sisaVal = val.saldo_akhir || 0;
               const sisaText = formatNum(sisaVal, 1);
+              const awalClass = awalVal > 0 ? 'font-medium text-slate-700' : 'text-slate-400';
               const isiClass = val.isi > 0 ? 'font-bold text-emerald-700 bg-emerald-50/20' : 'text-slate-300';
               const pakaiClass = val.pakai > 0 ? 'font-bold text-rose-700 bg-rose-50/20' : 'text-slate-300';
               const sisaClass = sisaVal > 0 ? 'font-bold text-blue-900 bg-blue-50/20' : 'text-slate-400 bg-blue-50/10';
@@ -798,15 +827,19 @@
                 `;
                 const ntIsiText = nonTangkiIsi > 0 ? formatNum(nonTangkiIsi, 1) : '-';
                 const ntPakaiText = nonTangkiPakai > 0 ? formatNum(nonTangkiPakai, 1) : '-';
+                const ntSisaText = formatNum(nonTangkiSisa, 1);
                 const ntIsiClass = nonTangkiIsi > 0 ? 'font-bold text-emerald-800 bg-indigo-50/60' : 'text-slate-300 bg-indigo-50/30';
                 const ntPakaiClass = nonTangkiPakai > 0 ? 'font-bold text-rose-800 bg-indigo-50/60' : 'text-slate-300 bg-indigo-50/30';
+                const ntSisaClass = nonTangkiSisa > 0 ? 'font-bold text-blue-900 bg-indigo-50/60' : 'text-slate-400 bg-indigo-50/30';
 
                 cell += `
                   <td class="py-0.5 px-2 text-right border-r border-slate-100 ${ntIsiClass} font-mono">${ntIsiText}</td>
-                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${ntPakaiClass} font-mono">${ntPakaiText}</td>
+                  <td class="py-0.5 px-2 text-right border-r border-slate-100 ${ntPakaiClass} font-mono">${ntPakaiText}</td>
+                  <td class="py-0.5 px-2 text-right border-r border-slate-300 ${ntSisaClass} font-mono">${ntSisaText}</td>
                 `;
               } else {
                 cell = `
+                  <td class="py-0.5 px-2 text-right border-r border-slate-100 ${awalClass}">${awalText}</td>
                   <td class="py-0.5 px-2 text-right border-r border-slate-100 ${isiClass}">${isiText}</td>
                   <td class="py-0.5 px-2 text-right border-r border-slate-100 ${pakaiClass}">${pakaiText}</td>
                   <td class="py-0.5 px-2 text-right border-r border-slate-300 ${sisaClass}">${sisaText}</td>
@@ -821,13 +854,8 @@
 
       // Render Table Footer (Summary Totals)
       if (tfoot) {
-        const sumOutRound = Math.round(sumOut * 10) / 10;
-        const sumTotalIsiRound = Math.round(sumTotalIsi * 10) / 10;
-        const sumDiff = Math.abs(sumOutRound - sumTotalIsiRound) >= 0.1;
-        const sumTotalIsiClass = sumDiff 
-          ? 'text-rose-800 bg-rose-100/70 font-mono line-through decoration-rose-800 decoration-2' 
-          : 'text-emerald-800 bg-emerald-100/60 font-mono';
-        const sumTotalIsiTitle = sumDiff ? `title="Total Out Tangki (${formatNum(sumOutRound, 1)}) vs Total Isi Unit (${formatNum(sumTotalIsiRound, 1)}) berbeda"` : '';
+        const sumAdjRound = Math.round(sumAdj * 10) / 10;
+        const sumAdjText = sumAdjRound !== 0 ? (sumAdjRound > 0 ? '+' + formatNum(sumAdjRound, 1) : formatNum(sumAdjRound, 1)) : '-';
 
         tfoot.innerHTML = `
           <tr class="bg-slate-200 text-slate-900 border-t-2 border-slate-300 font-extrabold select-none">
@@ -835,10 +863,12 @@
             <td class="py-1 px-2 text-right border-r border-slate-200 text-slate-500 font-mono">-</td>
             <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/60 font-mono">${formatNum(sumIn, 1)}</td>
             <td class="py-1 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-100/60 font-mono">${formatNum(sumOut, 1)}</td>
+            <td class="py-1 px-2 text-right border-r border-slate-200 text-amber-800 bg-amber-100/60 font-mono">${sumAdjText}</td>
             <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-100/40 font-mono">-</td>
             ${!isCCK ? `
-            <td class="py-1 px-2 text-right border-r border-slate-200 ${sumTotalIsiClass}" ${sumTotalIsiTitle}>${formatNum(sumTotalIsi, 1)}</td>
-            <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-800 bg-rose-100/60 font-mono">${formatNum(sumTotalPakai, 1)}</td>
+            <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/60 font-mono">${formatNum(sumTotalIsi, 1)}</td>
+            <td class="py-1 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-100/60 font-mono">${formatNum(sumTotalPakai, 1)}</td>
+            <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-100/40 font-mono">-</td>
             ` : ''}
             ${relatedUnits.map(u => {
               const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
@@ -848,10 +878,12 @@
                 fCell = `
                   <td class="py-1 px-2 text-right border-r border-slate-300 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
                   <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiIsi, 1)}</td>
-                  <td class="py-1 px-2 text-right border-r border-slate-300 text-rose-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiPakai, 1)}</td>
+                  <td class="py-1 px-2 text-right border-r border-slate-200 text-rose-900 bg-indigo-100/80 font-mono font-bold">${formatNum(sumNonTangkiPakai, 1)}</td>
+                  <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-indigo-100/80 font-mono font-bold">-</td>
                 `;
               } else {
                 fCell = `
+                  <td class="py-1 px-2 text-right border-r border-slate-200 text-slate-500 font-mono">-</td>
                   <td class="py-1 px-2 text-right border-r border-slate-200 text-emerald-800 bg-emerald-100/40 font-mono">${formatNum(unitSums[u].isi, 1)}</td>
                   <td class="py-1 px-2 text-right border-r border-slate-200 text-rose-800 bg-rose-100/40 font-mono">${formatNum(unitSums[u].pakai, 1)}</td>
                   <td class="py-1 px-2 text-right border-r border-slate-300 text-blue-900 bg-blue-100/40 font-mono">-</td>
@@ -955,11 +987,11 @@
           ['MONITORING & KETAHANAN STOK TANGKI SOLAR'],
           ['Tanggal Export', new Date().toLocaleString('id-ID')],
           [],
-          ['Tangki', 'Area', 'Total Pengisian Tangki (L)', 'Total Supply Unit (L)', 'Total Pakai Unit (L)', 'Unit Terkait', 'Status', 'Refill Terakhir', 'Qty Refill (L)']
+          ['Tangki', 'Area', 'SaldoAwal (L)', 'Total Isi Tangki (L)', 'SaldoAkhir (L)', 'Total Supply Unit (L)', 'Total Pakai Unit (L)', 'Unit Terkait', 'Status', 'Refill Terakhir', 'Qty Refill (L)']
         ];
         cachedData.tank_summaries.forEach(t => {
           wsSummaryData.push([
-            t.unit, t.area, t.total_pengisian_tangki || 0, t.total_supply_unit || 0, t.total_pakai_unit || 0, t.unit_count, t.status, t.last_refill_date, t.last_refill_qty
+            t.unit, t.area, t.saldo_awal_period || 0, t.total_pengisian_tangki || 0, t.saldo_akhir_period || 0, t.total_supply_unit || 0, t.total_pakai_unit || 0, t.unit_count, t.status, t.last_refill_date, t.last_refill_qty
           ]);
         });
         const wsSummary = XLSX.utils.aoa_to_sheet(wsSummaryData);
@@ -971,18 +1003,18 @@
         const relUnits = cachedData.related_units || [];
         const isCCK = (selectedTangki === 'TANGKI-CCK');
         const headerRow = [
-          'Tanggal', 'Tangki', 'SaldoAwal (L)', 'IN (L)', 'OUT (L)', 'SaldoAkhir (L)'
+          'Tanggal', 'Tangki', 'SaldoAwal (L)', 'IN (L)', 'OUT (L)', 'ADJ (L)', 'SaldoAkhir (L)'
         ];
         if (!isCCK) {
-          headerRow.push('Total Isi Unit (L)', 'Total Pakai Unit (L)');
+          headerRow.push('Total Isi Unit (L)', 'Total Pakai Unit (L)', 'Total Sisa Unit (L)');
         }
         relUnits.forEach(u => {
           const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
           if (isPionInCCK) {
             headerRow.push(`${u} (Isi)`);
-            headerRow.push('TOTAL UNIT CICANGKAL (Total Isi)', 'TOTAL UNIT CICANGKAL (Total Pakai)');
+            headerRow.push('TOTAL UNIT CICANGKAL (Total Isi)', 'TOTAL UNIT CICANGKAL (Total Pakai)', 'TOTAL UNIT CICANGKAL (Total Sisa)');
           } else {
-            headerRow.push(`${u} (Isi)`, `${u} (Pakai)`, `${u} (Sisa)`);
+            headerRow.push(`${u} (Awal)`, `${u} (Isi)`, `${u} (Pakai)`, `${u} (Sisa)`);
           }
         });
 
@@ -995,32 +1027,35 @@
 
         cachedData.items.forEach(i => {
           const rowData = [
-            i.tgl, i.unit, i.saldo_awal, i.isi, i.pakai, i.saldo_akhir
+            i.tgl, i.unit, i.saldo_awal, i.isi, i.pakai, i.adj || 0, i.saldo_akhir
           ];
           if (!isCCK) {
-            rowData.push(i.total_isi_unit || 0, i.total_pakai_unit || 0);
+            rowData.push(i.total_isi_unit || 0, i.total_pakai_unit || 0, i.total_sisa_unit || 0);
           }
           relUnits.forEach(u => {
-            const val = i.units_detail?.[u] || { isi: 0, pakai: 0, saldo_akhir: 0 };
+            const val = i.units_detail?.[u] || { saldo_awal: 0, isi: 0, pakai: 0, saldo_akhir: 0 };
             const isPionInCCK = (isCCK && u.toUpperCase() === 'TANGKI-PION');
             if (isPionInCCK) {
               rowData.push(val.isi || 0);
               let ntIsi = i.total_isi_non_tangki;
               let ntPakai = i.total_pakai_non_tangki;
-              if (ntIsi === undefined || ntPakai === undefined) {
+              let ntSisa = i.total_sisa_non_tangki;
+              if (ntIsi === undefined || ntPakai === undefined || ntSisa === undefined) {
                 ntIsi = 0;
                 ntPakai = 0;
+                ntSisa = 0;
                 relUnits.forEach(ou => {
                   if (ou.toUpperCase() !== 'TANGKI-PION') {
-                    const ov = i.units_detail?.[ou] || { isi: 0, pakai: 0 };
+                    const ov = i.units_detail?.[ou] || { isi: 0, pakai: 0, saldo_akhir: 0 };
                     ntIsi += (ov.isi || 0);
                     ntPakai += (ov.pakai || 0);
+                    ntSisa += (ov.saldo_akhir || 0);
                   }
                 });
               }
-              rowData.push(ntIsi || 0, ntPakai || 0);
+              rowData.push(ntIsi || 0, ntPakai || 0, ntSisa || 0);
             } else {
-              rowData.push(val.isi || 0, val.pakai || 0, val.saldo_akhir || 0);
+              rowData.push(val.saldo_awal || 0, val.isi || 0, val.pakai || 0, val.saldo_akhir || 0);
             }
           });
           wsLedgerData.push(rowData);

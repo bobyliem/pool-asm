@@ -835,11 +835,40 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		_ = r.db.Raw("SELECT COUNT(*) FROM dt_solar_unit WHERE induk = ?", tr.ID).Row().Scan(&unitCount)
 		summary.UnitCount = unitCount
 
-		// Total Pengisian Tangki pada rentang tanggal terpilih
-		var totalPengisian float64
+		// Total Pengisian Tangki pada rentang tanggal terpilih (dikurangi ADJ masuk jika ada)
+		var totalPengisian, totalAdjIn float64
 		inArgs := append([]interface{}{tr.Unit}, summaryDateArgs...)
-		_ = r.db.Raw("SELECT ROUND(COALESCE(SUM(isi), 0), 1) FROM dt_solar_summary WHERE unit = ?"+summaryDateSQL, inArgs...).Row().Scan(&totalPengisian)
-		summary.TotalPengisianTangki = totalPengisian
+		_ = r.db.Raw("SELECT COALESCE(SUM(isi), 0) FROM dt_solar_summary WHERE unit = ?"+summaryDateSQL, inArgs...).Row().Scan(&totalPengisian)
+		adjInArgs := append([]interface{}{tr.Unit, tr.Unit}, summaryDateArgs...)
+		_ = r.db.Raw(`
+			SELECT COALESCE(SUM(CASE WHEN isi >= 0 THEN isi ELSE 0 END), 0)
+			FROM dt_solar_his
+			WHERE unit = ?
+			  AND UPPER(TRIM(note)) LIKE '%ADJ%'
+			  AND tgl IN (SELECT tgl FROM dt_solar_summary WHERE unit = ?`+summaryDateSQL+`)
+		`, adjInArgs...).Row().Scan(&totalAdjIn)
+		summary.TotalPengisianTangki = math.Round((totalPengisian-totalAdjIn)*10) / 10
+
+		// SaldoAwal dari tanggal awal periode & SaldoAkhir dari tanggal akhir periode
+		var saldoAwalPeriod float64
+		periodStartArgs := append([]interface{}{tr.Unit}, summaryDateArgs...)
+		errAwal := r.db.Raw("SELECT ROUND(COALESCE(saldoawal, 0), 1) FROM dt_solar_summary WHERE unit = ?"+summaryDateSQL+" ORDER BY tgl ASC, id ASC LIMIT 1", periodStartArgs...).Row().Scan(&saldoAwalPeriod)
+		if errAwal != nil && filter.TglAwal != "" {
+			_ = r.db.Raw("SELECT ROUND(COALESCE(saldoakhir, 0), 1) FROM dt_solar_summary WHERE unit = ? AND tgl < ? ORDER BY tgl DESC, id DESC LIMIT 1", tr.Unit, filter.TglAwal).Row().Scan(&saldoAwalPeriod)
+		}
+		summary.SaldoAwalPeriod = saldoAwalPeriod
+
+		var saldoAkhirPeriod float64
+		periodEndArgs := append([]interface{}{tr.Unit}, summaryDateArgs...)
+		errAkhir := r.db.Raw("SELECT ROUND(COALESCE(saldoakhir, 0), 1) FROM dt_solar_summary WHERE unit = ?"+summaryDateSQL+" ORDER BY tgl DESC, id DESC LIMIT 1", periodEndArgs...).Row().Scan(&saldoAkhirPeriod)
+		if errAkhir != nil {
+			if filter.TglAkhir != "" {
+				_ = r.db.Raw("SELECT ROUND(COALESCE(saldoakhir, 0), 1) FROM dt_solar_summary WHERE unit = ? AND tgl <= ? ORDER BY tgl DESC, id DESC LIMIT 1", tr.Unit, filter.TglAkhir).Row().Scan(&saldoAkhirPeriod)
+			} else {
+				saldoAkhirPeriod = summary.CurrentStock
+			}
+		}
+		summary.SaldoAkhirPeriod = saldoAkhirPeriod
 
 		// Total Supply & Pakai Unit Non-Tangki pada rentang tanggal terpilih
 		var nonTankUnits []string
@@ -1055,8 +1084,8 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		       s.unit, 
 		       COALESCE(u.area, '-') as area,
 		       ROUND(COALESCE(s.saldoawal, 0), 1) as saldo_awal,
-		       ROUND(COALESCE(s.isi, 0), 1) as isi,
-		       ROUND(COALESCE(s.pakai, 0), 1) as pakai,
+		       COALESCE(s.isi, 0) as isi,
+		       COALESCE(s.pakai, 0) as pakai,
 		       ROUND(COALESCE(s.saldoakhir, 0), 1) as saldo_akhir
 		FROM dt_solar_summary s
 		JOIN dt_solar_unit u ON s.unit = u.unit
@@ -1068,6 +1097,47 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 	var items []models.LaporanMonitoringTangkiItem
 	if err := r.db.Raw(dataQuery, args...).Scan(&items).Error; err != nil {
 		return tankSummaries, nil, totalRows, projections, relatedUnits, err
+	}
+
+	// Hitung dan sesuaikan ADJ tangki dari dt_solar_his (kurangi adj_in dari In, kurangi adj_out dari Out)
+	if len(items) > 0 {
+		var adjTglList []string
+		for _, it := range items {
+			if it.Tgl != "" {
+				adjTglList = append(adjTglList, it.Tgl)
+			}
+		}
+		type TankAdjRow struct {
+			Tgl    string  `gorm:"column:tgl"`
+			AdjIn  float64 `gorm:"column:adj_in"`
+			AdjOut float64 `gorm:"column:adj_out"`
+			Adj    float64 `gorm:"column:adj"`
+		}
+		var tankAdjRows []TankAdjRow
+		if len(adjTglList) > 0 {
+			_ = r.db.Raw(`
+				SELECT COALESCE(DATE_FORMAT(tgl, '%Y-%m-%d'), '') as tgl,
+				       COALESCE(SUM(CASE WHEN isi >= 0 THEN isi ELSE 0 END), 0) as adj_in,
+				       COALESCE(SUM(CASE WHEN isi < 0 THEN ROUND(isi*-1, 3) ELSE 0 END), 0) as adj_out,
+				       COALESCE(SUM(isi), 0) as adj
+				FROM dt_solar_his
+				WHERE unit = ? AND tgl IN (?) AND UPPER(TRIM(note)) LIKE '%ADJ%'
+				GROUP BY tgl
+			`, cleanTangki, adjTglList).Scan(&tankAdjRows).Error
+		}
+		tankAdjMap := make(map[string]TankAdjRow, len(tankAdjRows))
+		for _, ar := range tankAdjRows {
+			tankAdjMap[ar.Tgl] = ar
+		}
+		for i := range items {
+			if ar, ok := tankAdjMap[items[i].Tgl]; ok {
+				items[i].Isi = items[i].Isi - ar.AdjIn
+				items[i].Pakai = items[i].Pakai - ar.AdjOut
+				items[i].Adj = math.Round(ar.Adj*10) / 10
+			}
+			items[i].Isi = math.Round(items[i].Isi*10) / 10
+			items[i].Pakai = math.Round(items[i].Pakai*10) / 10
+		}
 	}
 
 	// Query isi dan pakai unit terkait pada tanggal-tanggal tersebut
@@ -1120,6 +1190,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		type UnitSaldoRow struct {
 			Tgl        string  `gorm:"column:tgl"`
 			Unit       string  `gorm:"column:unit"`
+			SaldoAwal  float64 `gorm:"column:saldoawal"`
 			SaldoAkhir float64 `gorm:"column:saldoakhir"`
 		}
 		var saldoRows []UnitSaldoRow
@@ -1127,6 +1198,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 			_ = r.db.Raw(`
 				SELECT COALESCE(DATE_FORMAT(tgl, '%Y-%m-%d'), '') as tgl,
 				       unit,
+				       ROUND(COALESCE(saldoawal, 0), 1) as saldoawal,
 				       ROUND(COALESCE(saldoakhir, 0), 1) as saldoakhir
 				FROM dt_solar_summary
 				WHERE unit IN (?) AND tgl <= ?
@@ -1137,25 +1209,35 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		for _, sr := range saldoRows {
 			saldoHistoryByUnit[sr.Unit] = append(saldoHistoryByUnit[sr.Unit], sr)
 		}
-		lookupLastSaldo := func(unitName, targetTgl string) float64 {
+		lookupSaldo := func(unitName, targetTgl string) (float64, float64) {
 			hist := saldoHistoryByUnit[unitName]
 			if len(hist) == 0 || targetTgl == "" {
-				return 0
+				return 0, 0
 			}
 			idx := sort.Search(len(hist), func(j int) bool {
 				return hist[j].Tgl > targetTgl
 			})
 			if idx == 0 {
-				return 0
+				return 0, 0
 			}
-			return hist[idx-1].SaldoAkhir
+			lastRow := hist[idx-1]
+			if lastRow.Tgl == targetTgl {
+				firstOnDay := idx - 1
+				for firstOnDay > 0 && hist[firstOnDay-1].Tgl == targetTgl {
+					firstOnDay--
+				}
+				return hist[firstOnDay].SaldoAwal, lastRow.SaldoAkhir
+			}
+			return lastRow.SaldoAkhir, lastRow.SaldoAkhir
 		}
 
 		for i := range items {
 			var totIsi float64
 			var totPakai float64
+			var totSisa float64
 			var totIsiNonTangki float64
 			var totPakaiNonTangki float64
+			var totSisaNonTangki float64
 			detail := make(map[string]models.UnitIsiPakai)
 
 			for _, ru := range relatedUnits {
@@ -1163,21 +1245,25 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 				if dMap, ok := dateUnitMap[items[i].Tgl]; ok {
 					val = dMap[ru]
 				}
-				val.SaldoAkhir = lookupLastSaldo(ru, items[i].Tgl)
+				val.SaldoAwal, val.SaldoAkhir = lookupSaldo(ru, items[i].Tgl)
 				detail[ru] = val
 				totIsi += val.Isi
 				totPakai += val.Pakai
+				totSisa += val.SaldoAkhir
 
 				if !strings.EqualFold(ru, "TANGKI-PION") {
 					totIsiNonTangki += val.Isi
 					totPakaiNonTangki += val.Pakai
+					totSisaNonTangki += val.SaldoAkhir
 				}
 			}
 
 			items[i].TotalIsiUnit = math.Round(totIsi*10) / 10
 			items[i].TotalPakaiUnit = math.Round(totPakai*10) / 10
+			items[i].TotalSisaUnit = math.Round(totSisa*10) / 10
 			items[i].TotalIsiNonTangki = math.Round(totIsiNonTangki*10) / 10
 			items[i].TotalPakaiNonTangki = math.Round(totPakaiNonTangki*10) / 10
+			items[i].TotalSisaNonTangki = math.Round(totSisaNonTangki*10) / 10
 			items[i].UnitsDetail = detail
 		}
 	}
