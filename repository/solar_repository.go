@@ -1120,6 +1120,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		type UnitSaldoRow struct {
 			Tgl        string  `gorm:"column:tgl"`
 			Unit       string  `gorm:"column:unit"`
+			SaldoAwal  float64 `gorm:"column:saldoawal"`
 			SaldoAkhir float64 `gorm:"column:saldoakhir"`
 		}
 		var saldoRows []UnitSaldoRow
@@ -1127,6 +1128,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 			_ = r.db.Raw(`
 				SELECT COALESCE(DATE_FORMAT(tgl, '%Y-%m-%d'), '') as tgl,
 				       unit,
+				       ROUND(COALESCE(saldoawal, 0), 1) as saldoawal,
 				       ROUND(COALESCE(saldoakhir, 0), 1) as saldoakhir
 				FROM dt_solar_summary
 				WHERE unit IN (?) AND tgl <= ?
@@ -1137,18 +1139,26 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		for _, sr := range saldoRows {
 			saldoHistoryByUnit[sr.Unit] = append(saldoHistoryByUnit[sr.Unit], sr)
 		}
-		lookupLastSaldo := func(unitName, targetTgl string) float64 {
+		lookupSaldo := func(unitName, targetTgl string) (float64, float64) {
 			hist := saldoHistoryByUnit[unitName]
 			if len(hist) == 0 || targetTgl == "" {
-				return 0
+				return 0, 0
 			}
 			idx := sort.Search(len(hist), func(j int) bool {
 				return hist[j].Tgl > targetTgl
 			})
 			if idx == 0 {
-				return 0
+				return 0, 0
 			}
-			return hist[idx-1].SaldoAkhir
+			lastRow := hist[idx-1]
+			if lastRow.Tgl == targetTgl {
+				firstOnDay := idx - 1
+				for firstOnDay > 0 && hist[firstOnDay-1].Tgl == targetTgl {
+					firstOnDay--
+				}
+				return hist[firstOnDay].SaldoAwal, lastRow.SaldoAkhir
+			}
+			return lastRow.SaldoAkhir, lastRow.SaldoAkhir
 		}
 
 		for i := range items {
@@ -1163,7 +1173,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 				if dMap, ok := dateUnitMap[items[i].Tgl]; ok {
 					val = dMap[ru]
 				}
-				val.SaldoAkhir = lookupLastSaldo(ru, items[i].Tgl)
+				val.SaldoAwal, val.SaldoAkhir = lookupSaldo(ru, items[i].Tgl)
 				detail[ru] = val
 				totIsi += val.Isi
 				totPakai += val.Pakai

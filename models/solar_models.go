@@ -269,6 +269,7 @@ type TangkiStatusSummary struct {
 }
 
 type UnitIsiPakai struct {
+	SaldoAwal  float64 `json:"saldo_awal"`
 	Isi        float64 `json:"isi"`
 	Pakai      float64 `json:"pakai"`
 	SaldoAkhir float64 `json:"saldo_akhir"`
