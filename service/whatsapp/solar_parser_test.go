@@ -738,3 +738,94 @@ func TestHandleCommandUnit(t *testing.T) {
 		t.Fatalf("Output /unit tidak ditemukan tidak sesuai: %s", outNotFound)
 	}
 }
+
+func TestColokanAkhirMultiline(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	now := time.Now()
+	msg := `Laporan solar
+TGL 2/12/2026
+Unit Komatsu
+Hm01406.3
+Colokan awal 6 cm
+Di isi (10 jerigen
+Colokan 48 cm`
+
+	res := whatsapp.ParseSolarWA(db, msg, &now)
+	if len(res.Reports) != 1 || len(res.Errors) > 0 {
+		t.Fatalf("Gagal parse multiline colokan akhir: reports=%d errors=%v", len(res.Reports), res.Errors)
+	}
+
+	r := res.Reports[0]
+	if r.Unit != "PC200-8" || r.JenisDt != "isi" || r.IAwal != "6 cm" || r.IIsi != "10 jerigen" || r.Isi != 200 || r.IAkhir != "48 cm" {
+		t.Fatalf("Hasil parse tidak sesuai: %+v", r)
+	}
+	t.Logf("✓ Multiline Colokan Akhir OK: Unit=%s HM=%.1f Awal=%s (%.2fL) Isi=%s (%.1fL) Akhir=%s (%.2fL)",
+		r.Unit, r.Hm, r.IAwal, r.Awal, r.IIsi, r.Isi, r.IAkhir, r.Akhir)
+
+	// Varian eksplisit "Colokan akhir 48 cm"
+	msg2 := strings.Replace(msg, "Colokan 48 cm", "Colokan akhir 48 cm", 1)
+	res2 := whatsapp.ParseSolarWA(db, msg2, &now)
+	if len(res2.Reports) != 1 || res2.Reports[0].IAkhir != "48 cm" {
+		t.Fatalf("Varian Colokan akhir gagal: %+v", res2)
+	}
+}
+
+func TestUpdatedVsInWaAndAutoCalcAkhir(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	now := time.Now()
+
+	// 1. Test PC200-8 (updated 2026-12-03 10:17 > in_wa 2026-12-02 16:57):
+	// patokan dari dt_solar_unit.sisasolar (228.24L ≈ 48.1 cm), sehingga Colokan:35.cm valid tanpa error!
+	msgPC := "Laporan solar\nTgl/3/12/2026\nUnit:Komatsu\nHM:01408.9\nColokan:35.cm"
+	resPC := whatsapp.ParseSolarWA(db, msgPC, &now)
+	if len(resPC.Reports) != 1 || len(resPC.Reports[0].Notes) != 0 {
+		t.Fatalf("PC200-8 seharusnya memakai dt_solar_unit.sisasolar (48.1cm > 35cm), dapat notes: %+v", resPC)
+	}
+	t.Logf("✓ updated > in_wa OK: PC200-8 Colokan 35cm aman terhadap dt_solar_unit.sisasolar")
+
+	// 2. Test autowa in_wa > dt_solar_unit.updated: patokan harus dari dt_solar_autowa.akhir
+	unitName := "KOB 04"
+	tag := "TEST_UPDATED_VS_INWA"
+	defer func() {
+		db.Exec("DELETE FROM dt_solar_autowa WHERE unit = ? AND raw_unit = ?", unitName, tag)
+	}()
+
+	if err := db.Exec(`INSERT INTO dt_solar_autowa (tgl, jam, unit, raw_unit, hm, i_awal, i_isi, i_akhir, awal, isi, akhir, in_wa, jns_dt)
+		VALUES ('2099-12-30', 10, ?, ?, 7500, '20 cm', '50 ltr', '', 99.2, 50, 149.2, '2099-12-30 10:00:00', 'isi')`, unitName, tag).Error; err != nil {
+		t.Fatalf("Gagal insert test row: %v", err)
+	}
+
+	// akhir = 149.2L ≈ 30.1 cm -> lapor 35cm harus ditolak
+	msgKob := "Laporan solar\nTgl: 31/12/2099\nUnit: KOB 04\nHM: 7505\nColokan: 35 cm"
+	resKob := whatsapp.ParseSolarWA(db, msgKob, &now)
+	if len(resKob.Reports) != 1 || len(resKob.Reports[0].Notes) == 0 {
+		t.Fatalf("in_wa > updated seharusnya memakai autowa.akhir (30.1cm < 35cm), harusnya memicu note!")
+	}
+	t.Logf("✓ in_wa > updated OK: memakai autowa.akhir (149.2L), memicu note: %s", resKob.Reports[0].Notes[0])
+
+	// 3. Test "isi" tanpa colokan akhir: kolom Akhir dibantu kalkulasi (Awal + Isi), IAkhir tetap kosong
+	msgIsiOnly := "Laporan solar\nTgl: 31/12/2099\nUnit: KOB 04\nHM: 7505\nColokan awal 20 cm\nDi isi 10 jerigen"
+	resIsi := whatsapp.ParseSolarWA(db, msgIsiOnly, &now)
+	if len(resIsi.Reports) != 1 || len(resIsi.Errors) > 0 {
+		t.Fatalf("Gagal parse isi tanpa colokan akhir: %+v", resIsi)
+	}
+	ri := resIsi.Reports[0]
+	if ri.IAkhir != "" {
+		t.Fatalf("IAkhir seharusnya kosong, dapat: '%s'", ri.IAkhir)
+	}
+	expectedAkhir := ri.Awal + ri.Isi
+	if ri.Akhir < expectedAkhir-0.02 || ri.Akhir > expectedAkhir+0.02 {
+		t.Fatalf("Akhir kalkulasi seharusnya %.2f (%.2f + %.2f), dapat: %.2f", expectedAkhir, ri.Awal, ri.Isi, ri.Akhir)
+	}
+	t.Logf("✓ Kalkulasi Akhir otomatis OK: Awal=%.2f + Isi=%.2f => Akhir=%.2f (IAkhir='%s')", ri.Awal, ri.Isi, ri.Akhir, ri.IAkhir)
+}

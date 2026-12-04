@@ -27,8 +27,9 @@ type SolarUnit struct {
 	Level1    float64  `gorm:"column:level1"`
 	Konsumsi2 float64  `gorm:"column:konsumsi2"`
 	Tangki    string   `gorm:"column:tangki"`
-	Hm        float64  `gorm:"column:hm"`
-	Sisasolar float64  `gorm:"column:sisasolar"`
+	Hm        float64    `gorm:"column:hm"`
+	Sisasolar float64    `gorm:"column:sisasolar"`
+	Updated   *time.Time `gorm:"column:updated"`
 }
 
 // ParsedSolarReport represents a single parsed solar report from WA text
@@ -112,7 +113,7 @@ func loadAllSolarUnits(db *gorm.DB) []SolarUnit {
 func loadSolarUnitsByFilter(db *gorm.DB, onlyNonTank bool) []SolarUnit {
 	var units []SolarUnit
 	query := db.Table("dt_solar_unit").
-		Select("id, unit, COALESCE(alias, '') as alias, COALESCE(area, '') as area, konsumsi, COALESCE(level1, 0) as level1, COALESCE(konsumsi2, 0) as konsumsi2, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar")
+		Select("id, unit, COALESCE(alias, '') as alias, COALESCE(area, '') as area, konsumsi, COALESCE(level1, 0) as level1, COALESCE(konsumsi2, 0) as konsumsi2, tangki, COALESCE(hm, 0) as hm, COALESCE(sisasolar, 0) as sisasolar, updated")
 	if onlyNonTank {
 		query = query.Where("tangki = 'No'")
 	} else {
@@ -151,33 +152,34 @@ func loadSolarUnitsByFilter(db *gorm.DB, onlyNonTank bool) []SolarUnit {
 	return units
 }
 
-// getLatestAutowaSolar mengambil sisa solar (liter) paling terakhir dari dt_solar_autowa untuk unit terkait.
+// getLatestAutowaSolar mengambil sisa solar (liter) dan timestamp in_wa paling terakhir dari dt_solar_autowa untuk unit terkait.
 // Urutan: tanggal paling akhir (tgl DESC), jam paling besar (jam DESC), dan id DESC.
 // Memeriksa kolom "akhir"; jika 0, fallback ke kolom "awal".
-func getLatestAutowaSolar(db *gorm.DB, unitName string) (float64, bool) {
+func getLatestAutowaSolar(db *gorm.DB, unitName string) (float64, *time.Time, bool) {
 	if db == nil || unitName == "" {
-		return 0, false
+		return 0, nil, false
 	}
 	var row struct {
-		Awal  float64 `gorm:"column:awal"`
-		Akhir float64 `gorm:"column:akhir"`
+		Awal  float64    `gorm:"column:awal"`
+		Akhir float64    `gorm:"column:akhir"`
+		InWa  *time.Time `gorm:"column:in_wa"`
 	}
 	res := db.Table("dt_solar_autowa").
-		Select("COALESCE(awal, 0) as awal, COALESCE(akhir, 0) as akhir").
+		Select("COALESCE(awal, 0) as awal, COALESCE(akhir, 0) as akhir, COALESCE(in_wa, TIMESTAMP(tgl, MAKETIME(jam, 0, 0))) as in_wa").
 		Where("unit = ?", unitName).
 		Order("tgl DESC, jam DESC, id DESC").
 		Limit(1).
 		Scan(&row)
 	if res.Error != nil || res.RowsAffected == 0 {
-		return 0, false
+		return 0, nil, false
 	}
 	if row.Akhir > 0 {
-		return row.Akhir, true
+		return row.Akhir, row.InWa, true
 	}
 	if row.Awal > 0 {
-		return row.Awal, true
+		return row.Awal, row.InWa, true
 	}
-	return 0, false
+	return 0, row.InWa, false
 }
 
 // ==================== BLOCK SPLITTING ====================
@@ -309,11 +311,14 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 
 	// --- Validasi Data Terhadap dt_solar_unit & dt_solar_autowa ---
 	// Pembanding HM tetap menggunakan dt_solar_unit.hm.
-	// Pembanding sisa solar terakhir: cek data terakhir di dt_solar_autowa (tgl DESC, jam DESC),
-	// gunakan kolom "akhir" jika > 0, atau kolom "awal" jika "akhir" == 0; fallback ke dt_solar_unit.sisasolar.
+	// Pembanding sisa solar terakhir: cek dt_solar_unit.updated vs dt_solar_autowa.in_wa.
+	// Jika dt_solar_unit.updated > dt_solar_autowa.in_wa, gunakan dt_solar_unit.sisasolar.
+	// Sebaliknya, gunakan dt_solar_autowa.akhir (atau fallback dt_solar_autowa.awal jika akhir == 0).
 	prevSolarLiter := matchedUnit.Sisasolar
-	if latestLiter, ok := getLatestAutowaSolar(db, matchedUnit.Unit); ok && latestLiter > 0 {
-		prevSolarLiter = latestLiter
+	if latestLiter, latestInWa, ok := getLatestAutowaSolar(db, matchedUnit.Unit); ok && latestLiter > 0 {
+		if matchedUnit.Updated == nil || latestInWa == nil || !matchedUnit.Updated.After(*latestInWa) {
+			prevSolarLiter = latestLiter
+		}
 	}
 
 	prevCm := math.Round(models.SolarLiterToCm(prevSolarLiter, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)*10) / 10
@@ -356,6 +361,11 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		if hasSesudah {
 			report.IAkhir = fmt.Sprintf("%.0f cm", rawSesudah)
 			report.Akhir = models.SolarCmToLiter(rawSesudah, matchedUnit.Konsumsi, matchedUnit.Level1, matchedUnit.Konsumsi2)
+		} else if report.Awal > 0 {
+			// Jika ada pengisian ("isi") tanpa laporan colokan akhir, bantu kalkulasi kolom akhir = awal + isi
+			report.Akhir = math.Round((report.Awal+report.Isi)*100) / 100
+		} else if prevSolarLiter > 0 {
+			report.Akhir = math.Round((prevSolarLiter+report.Isi)*100) / 100
 		}
 
 	} else if gaIsi || (!hasIsi && rawColokan > 0) {
@@ -672,19 +682,80 @@ func extractSesudah(lines []string) float64 {
 		}
 	}
 
-	// 2. Look for explicit "Sesudah" / "Setelah" lines (including ".sesudah: ..." and "Sesudah (73.cm)")
+	// 2. Look for explicit "Sesudah" / "Setelah" / "Colokan akhir" lines (including ".sesudah: ..." and "Sesudah (73.cm)")
+	reDigit := regexp.MustCompile(`\d`)
+	reNum := regexp.MustCompile(`(\d+(?:[.,]\d+)?)`)
 	for _, line := range lines {
 		clean := stripLeadingSymbols(line)
 		lower := strings.ToLower(clean)
-		if strings.Contains(lower, "sesudah") || strings.Contains(lower, "setelah") {
-			if !regexp.MustCompile(`\d`).MatchString(lower) {
+		isExplicitAfter := strings.Contains(lower, "sesudah") || strings.Contains(lower, "setelah") ||
+			((strings.Contains(lower, "colokan") || strings.Contains(lower, "clkn") || strings.Contains(lower, "cokan") || strings.Contains(lower, "saldo")) && strings.Contains(lower, "akhir"))
+		if isExplicitAfter {
+			if !reDigit.MatchString(lower) {
 				continue
 			}
-			reNum := regexp.MustCompile(`(\d+(?:[.,]\d+)?)`)
 			if m := reNum.FindStringSubmatch(clean); m != nil {
 				v := parseNumber(m[1])
 				if v > 0 {
 					return v
+				}
+			}
+		}
+	}
+
+	// 3. Fallback: baris "Colokan 48 cm" (tanpa kata sesudah/akhir) yang muncul SETELAH baris pengisian solar ("di isi ... / isi solar ... / jerigen / liter")
+	isiLineIdx := -1
+	for i, line := range lines {
+		clean := stripLeadingSymbols(line)
+		lower := strings.ToLower(clean)
+		if !reDigit.MatchString(lower) {
+			continue
+		}
+		isFillLine := strings.HasPrefix(lower, "di isi") || strings.HasPrefix(lower, "diisi") ||
+			strings.HasPrefix(lower, "isi solar") || strings.HasPrefix(lower, "isi :") ||
+			strings.HasPrefix(lower, "isi:") || strings.HasPrefix(lower, "isi(") || strings.HasPrefix(lower, "isi (") ||
+			strings.Contains(lower, "jerigen") || strings.Contains(lower, "jrigen") ||
+			strings.Contains(lower, "derigen") || strings.Contains(lower, "drigen") || strings.Contains(lower, "jrg") ||
+			regexp.MustCompile(`(?i)\d+(?:[.,]\d+)?[ \t.,]*(?:liter|ltr|lt\b|l\b)`).MatchString(lower)
+		if isFillLine {
+			isiLineIdx = i
+			break
+		}
+	}
+
+	if isiLineIdx >= 0 {
+		for i := isiLineIdx + 1; i < len(lines); i++ {
+			clean := stripLeadingSymbols(lines[i])
+			lower := strings.ToLower(clean)
+			if !reDigit.MatchString(lower) {
+				continue
+			}
+			// Skip jika masih menyebut sebelum / awal / sblm
+			if strings.Contains(lower, "sebelum") || strings.Contains(lower, "awal") || strings.Contains(lower, "sblm") {
+				continue
+			}
+			if strings.Contains(lower, "colokan") || strings.Contains(lower, "clkn") ||
+				strings.Contains(lower, "cokan") || strings.Contains(lower, "saldo") {
+				// Pastikan memang sudah ada baris colokan awal sebelumnya agar colokan tunggal tidak terhitung ganda
+				hasPrevColokan := false
+				for j := 0; j < i; j++ {
+					prevLower := strings.ToLower(stripLeadingSymbols(lines[j]))
+					if reDigit.MatchString(prevLower) && (strings.Contains(prevLower, "colokan") || strings.Contains(prevLower, "clkn") ||
+						strings.Contains(prevLower, "cokan") || strings.Contains(prevLower, "sebelum") ||
+						strings.Contains(prevLower, "ebelum") || strings.Contains(prevLower, "sblm") ||
+						strings.Contains(prevLower, "saldo") || strings.Contains(prevLower, "awal")) {
+						hasPrevColokan = true
+						break
+					}
+				}
+				if !hasPrevColokan {
+					continue
+				}
+				if m := reNum.FindStringSubmatch(clean); m != nil {
+					v := parseNumber(m[1])
+					if v > 0 {
+						return v
+					}
 				}
 			}
 		}
@@ -1122,6 +1193,8 @@ func FormatParseResult(result ParseResult, insertCount int, insertErrors []strin
 			sb.WriteString(fmt.Sprintf("   Isi: %s (%.1f L)\n", r.IIsi, r.Isi))
 			if r.IAkhir != "" {
 				sb.WriteString(fmt.Sprintf("   Akhir: %s (%.1f L)\n", r.IAkhir, r.Akhir))
+			} else if r.Akhir > 0 {
+				sb.WriteString(fmt.Sprintf("   Akhir: (%.1f L)\n", r.Akhir))
 			}
 		} else {
 			sb.WriteString(fmt.Sprintf("   Saldo: %s (%.1f L)\n", r.IAwal, r.Awal))
