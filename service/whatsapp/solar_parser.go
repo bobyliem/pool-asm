@@ -328,13 +328,15 @@ func parseOneBlock(db *gorm.DB, block string, units []SolarUnit) (ParsedSolarRep
 		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, HM terindikasi salah, mohon cek ulang HM yang dilaporkan.", report.Unit))
 	}
 
-	// 2. Kalo CM (sebelum isi) yang didapat dari WA, lebih besar dari sisa solar terakhir
-	if rawColokan > 0 && prevSolarLiter > 0 && prevCm > 0 && rawColokan > (prevCm+0.1) {
+	const colokanToleranceCm = 1.0
+
+	// 2. Kalo CM (sebelum isi) yang didapat dari WA, lebih besar dari sisa solar terakhir (toleransi 1 cm)
+	if rawColokan > 0 && prevSolarLiter > 0 && prevCm > 0 && rawColokan > (prevCm+colokanToleranceCm) {
 		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, colokan terindikasi bertambah dari sebelumnya, mohon laporkan pengisian solar?", report.Unit))
 	}
 
-	// 3. Kalo CM (sebelum isi) yang didapat dari WA, lebih kecil dari sisa solar terakhir. Tapi HM nya sama dengan dt_solar_unit.hm
-	if rawColokan > 0 && prevSolarLiter > 0 && prevCm > 0 && rawColokan < (prevCm-0.1) && math.Abs(report.Hm-matchedUnit.Hm) <= 0.05 {
+	// 3. Kalo CM (sebelum isi) yang didapat dari WA, lebih kecil dari sisa solar terakhir. Tapi HM nya sama dengan dt_solar_unit.hm (toleransi 1 cm)
+	if rawColokan > 0 && prevSolarLiter > 0 && prevCm > 0 && rawColokan < (prevCm-colokanToleranceCm) && math.Abs(report.Hm-matchedUnit.Hm) <= 0.05 {
 		report.Notes = append(report.Notes, fmt.Sprintf("Unit %s, terindikasi susut solar tanpa pemakaian unit. Mohon crosscek kembali HM & Colokan, dan cek kebocoran pada tangki.", report.Unit))
 	}
 

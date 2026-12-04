@@ -829,3 +829,60 @@ func TestUpdatedVsInWaAndAutoCalcAkhir(t *testing.T) {
 	}
 	t.Logf("✓ Kalkulasi Akhir otomatis OK: Awal=%.2f + Isi=%.2f => Akhir=%.2f (IAkhir='%s')", ri.Awal, ri.Isi, ri.Akhir, ri.IAkhir)
 }
+
+func TestColokanTolerance1Cm(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	unitName := "KOB 04"
+	tag := "TEST_TOLERANCE_1CM"
+	defer func() {
+		db.Exec("DELETE FROM dt_solar_autowa WHERE unit = ? AND raw_unit = ?", unitName, tag)
+	}()
+
+	var unitHM float64
+	if err := db.Table("dt_solar_unit").Select("hm").Where("unit = ?", unitName).Scan(&unitHM).Error; err != nil {
+		t.Fatalf("Gagal query HM KOB 04: %v", err)
+	}
+
+	// Set autowa terbaru dengan akhir = 148.8 L (30.0 cm pada KOB 04, k=4.958)
+	if err := db.Exec(`INSERT INTO dt_solar_autowa (tgl, jam, unit, raw_unit, hm, i_awal, i_isi, i_akhir, awal, isi, akhir, in_wa, jns_dt)
+		VALUES ('2099-12-30', 10, ?, ?, ?, '20 cm', '50 ltr', '30 cm', 99.16, 49.58, 148.74, '2099-12-30 10:00:00', 'isi')`, unitName, tag, unitHM).Error; err != nil {
+		t.Fatalf("Gagal insert test row: %v", err)
+	}
+
+	now := time.Now()
+
+	// 1. Selisih +1 cm (31 cm vs 30.0 cm) dengan HM >= unitHM -> masih dalam toleransi (aman)
+	msgWithinUp := fmt.Sprintf("Laporan solar\nTgl: 31/12/2099\nUnit: KOB 04\nHM: %.1f\nColokan: 31 cm", unitHM+1)
+	res1 := whatsapp.ParseSolarWA(db, msgWithinUp, &now)
+	if len(res1.Reports) != 1 || len(res1.Reports[0].Notes) != 0 {
+		t.Fatalf("31 cm (+1 cm dari 30.0 cm) seharusnya lolos toleransi 1cm, dapat notes: %+v", res1)
+	}
+
+	// 2. Selisih +2 cm (32 cm vs 30.0 cm) -> melebihi toleransi 1 cm, harus ditolak
+	msgOverUp := fmt.Sprintf("Laporan solar\nTgl: 31/12/2099\nUnit: KOB 04\nHM: %.1f\nColokan: 32 cm", unitHM+1)
+	res2 := whatsapp.ParseSolarWA(db, msgOverUp, &now)
+	if len(res2.Reports) != 1 || len(res2.Reports[0].Notes) == 0 {
+		t.Fatalf("32 cm (+2 cm dari 30.0 cm) seharusnya memicu note colokan bertambah!")
+	}
+
+	// 3. Selisih -1 cm (29 cm vs 30.0 cm) dengan HM sama -> masih dalam toleransi 1 cm (aman)
+	msgWithinDown := fmt.Sprintf("Laporan solar\nTgl: 31/12/2099\nUnit: KOB 04\nHM: %.1f\nColokan: 29 cm", unitHM)
+	res3 := whatsapp.ParseSolarWA(db, msgWithinDown, &now)
+	if len(res3.Reports) != 1 || len(res3.Reports[0].Notes) != 0 {
+		t.Fatalf("29 cm (-1 cm dari 30.0 cm) dengan HM sama seharusnya lolos toleransi 1cm, dapat notes: %+v", res3)
+	}
+
+	// 4. Selisih -2 cm (28 cm vs 30.0 cm) dengan HM sama -> memicu susut solar
+	msgOverDown := fmt.Sprintf("Laporan solar\nTgl: 31/12/2099\nUnit: KOB 04\nHM: %.1f\nColokan: 28 cm", unitHM)
+	res4 := whatsapp.ParseSolarWA(db, msgOverDown, &now)
+	if len(res4.Reports) != 1 || len(res4.Reports[0].Notes) == 0 {
+		t.Fatalf("28 cm (-2 cm dari 30.0 cm) dengan HM sama seharusnya memicu note susut solar!")
+	}
+
+	t.Logf("✓ Toleransi 1 cm OK (31cm & 29cm aman; 32cm & 28cm terdeteksi)")
+}
