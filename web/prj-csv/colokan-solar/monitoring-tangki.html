@@ -279,6 +279,29 @@
       });
     }
 
+    // Format tanggal YYYY-MM-DD menjadi "1 Dec" (tanpa tahun)
+    function formatShortDateNoYear(tglStr) {
+      if (!tglStr) return '';
+      const clean = String(tglStr).substring(0, 10);
+      const parts = clean.split('-');
+      if (parts.length !== 3) return tglStr;
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      if (isNaN(day) || !months[monthIdx]) return tglStr;
+      return `${day} ${months[monthIdx]}`;
+    }
+
+    // Format rentang tglawal - tglakhir dari filter parameter (contoh: "1 Dec - 3 Dec")
+    function getPeriodParamLabel() {
+      const tglAwalEl = document.getElementById('filterTglAwal');
+      const tglAkhirEl = document.getElementById('filterTglAkhir');
+      const startLabel = formatShortDateNoYear(tglAwalEl ? tglAwalEl.value : '');
+      const endLabel = formatShortDateNoYear(tglAkhirEl ? tglAkhirEl.value : '');
+      if (startLabel && endLabel) return `${startLabel} - ${endLabel}`;
+      return startLabel || endLabel || '';
+    }
+
     // Load filter options (Area)
     async function loadFilterOptions() {
       try {
@@ -528,6 +551,11 @@
       badgeContainer.innerHTML = badgesHtml;
 
       // Render Compact Metric Cards Frame
+      const periodLabel = getPeriodParamLabel();
+      const periodSubHtml = periodLabel
+        ? `<span class="text-[8px] font-medium text-slate-400 block leading-tight">${periodLabel}</span>`
+        : '';
+
       let html = '';
       displayedTanks.forEach(t => {
         const supplyColor = t.status === 'KRITIS' ? 'text-rose-600 font-extrabold' : (t.status === 'WASPADA' ? 'text-amber-600 font-extrabold' : 'text-emerald-700 font-extrabold');
@@ -551,30 +579,35 @@
               <!-- SaldoAwal -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
                 <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">SALDOAWAL</span>
+                ${periodSubHtml}
                 <span class="text-xs font-black text-slate-800 block font-mono leading-none my-0.5">${formatNum(t.saldo_awal_period, 1)} <span class="text-[9px] font-semibold text-slate-500 font-sans">L</span></span>
               </div>
 
               <!-- Total Isi Tangki -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
                 <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL ISI TANGKI</span>
+                ${periodSubHtml}
                 <span class="text-xs font-black text-slate-900 block font-mono leading-none my-0.5">${formatNum(t.total_pengisian_tangki, 1)} <span class="text-[9px] font-semibold text-slate-600 font-sans">L</span></span>
               </div>
 
               <!-- SaldoAkhir -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
                 <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">SALDOAKHIR</span>
+                ${periodSubHtml}
                 <span class="text-xs font-black text-blue-900 block font-mono leading-none my-0.5">${formatNum(t.saldo_akhir_period, 1)} <span class="text-[9px] font-semibold text-blue-600 font-sans">L</span></span>
               </div>
 
               <!-- Total Supply Unit -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
                 <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL SUPPLY UNIT</span>
+                ${periodSubHtml}
                 <span class="text-xs font-black text-emerald-700 block font-mono leading-none my-0.5">${formatNum(t.total_supply_unit, 1)} <span class="text-[9px] font-semibold text-emerald-600 font-sans">L</span></span>
               </div>
 
               <!-- Total Pakai Unit -->
               <div class="bg-white border border-slate-200 rounded px-2 py-0.5 text-center shadow-2xs">
                 <span class="text-[8.5px] font-bold text-slate-500 block uppercase tracking-tight">TOTAL PAKAI UNIT</span>
+                ${periodSubHtml}
                 <span class="text-xs font-black text-rose-700 block font-mono leading-none my-0.5">${formatNum(t.total_pakai_unit, 1)} <span class="text-[9px] font-semibold text-rose-600 font-sans">L</span></span>
               </div>
 

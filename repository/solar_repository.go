@@ -1032,7 +1032,7 @@ func (r *solarRepository) GetLaporanMonitoringTangki(filter models.LaporanMonito
 		SELECT unit 
 		FROM dt_solar_unit 
 		WHERE induk = ? 
-		ORDER BY tangki ASC, unit ASC
+		ORDER BY CASE WHEN COALESCE(aktif, 1) = 0 THEN 1 ELSE 0 END ASC, tangki ASC, unit ASC
 	`, tankID).Scan(&relatedUnits).Error
 	if err != nil {
 		return tankSummaries, nil, 0, projections, nil, fmt.Errorf("gagal mengambil unit terkait: %w", err)
