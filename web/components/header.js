@@ -36,7 +36,7 @@ class AppHeader extends HTMLElement {
           </button>
 
           <!-- Logo SAR & Judul (Di mobile HANYA logo yang muncul agar space lega) -->
-          <a href="/prj-csv" class="flex items-center gap-2">
+          <a href="/prj-csv/dashboard" class="flex items-center gap-2">
             <img src="/web/images/logo-sar.png" onerror="this.onerror=null;this.src='https://workshop.sampurna-group.com/images/logo-sar.png'" alt="SAR Logo" class="h-7 sm:h-8 w-auto object-contain" />
             <h1 class="hidden sm:block text-base sm:text-lg font-bold text-gray-800 tracking-wide">${appTitle}</h1>
           </a>

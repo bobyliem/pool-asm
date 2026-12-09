@@ -47,7 +47,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 
 	// Root Route: Redirects to /prj-csv
 	r.GET("/", func(c *gin.Context) {
-		c.Redirect(http.StatusTemporaryRedirect, "/prj-csv")
+		c.Redirect(http.StatusTemporaryRedirect, "/prj-csv/dashboard")
 	})
 
 	// Protected Web Pages (Wajib punya session login, jika tidak redirect ke /login)
@@ -56,25 +56,26 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.Use(authHandler.RequirePageAuth())
 	}
 	{
-		// PRJ-HO Routes (Dashboard dari project HO)
-		pages.StaticFile("/prj-ho", "./web/prj-ho/operation-dashboard.html")
-		pages.StaticFile("/prj-ho/", "./web/prj-ho/operation-dashboard.html")
-		pages.StaticFile("/prj-ho/dashboard", "./web/prj-ho/operation-dashboard.html")
-		pages.StaticFile("/prj-ho/operation-dashboard", "./web/prj-ho/operation-dashboard.html")
-		pages.StaticFile("/prj-ho/spk-per-cust", "./web/prj-ho/spk-per-cust.html")
-		pages.StaticFile("/prj-ho/warehouse/critical-inventory", "./web/prj-ho/critical-inventory.html")
+		// Redirect legacy PRJ-HO & root paths ke panel terpadu PRJ-CSV (panel PRJ-HO dinonaktifkan)
+		pages.GET("/prj-ho", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/dashboard") })
+		pages.GET("/prj-ho/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/dashboard") })
+		pages.GET("/prj-ho/dashboard", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/operation-dashboard") })
+		pages.GET("/prj-ho/operation-dashboard", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/operation-dashboard") })
+		pages.GET("/prj-ho/spk-per-cust", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/spk-per-cust-ho") })
+		pages.GET("/prj-ho/warehouse/critical-inventory", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/warehouse/critical-inventory") })
+		pages.GET("/dashboard", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/operation-dashboard") })
+		pages.GET("/operation-dashboard", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/operation-dashboard") })
+		pages.GET("/spk-per-cust", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/spk-per-cust-ho") })
+		pages.GET("/warehouse/critical-inventory", func(c *gin.Context) { c.Redirect(http.StatusFound, "/prj-csv/warehouse/critical-inventory") })
 
-		// Backwards compatibility for root paths
-		pages.StaticFile("/dashboard", "./web/prj-ho/operation-dashboard.html")
-		pages.StaticFile("/operation-dashboard", "./web/prj-ho/operation-dashboard.html")
-		pages.StaticFile("/spk-per-cust", "./web/prj-ho/spk-per-cust.html")
-		pages.StaticFile("/warehouse/critical-inventory", "./web/prj-ho/critical-inventory.html")
-
-		// PRJ-CSV Routes (Dashboard project CSV)
+		// PRJ-CSV Routes (Panel terpadu PRJ-CSV)
 		pages.StaticFile("/prj-csv", "./web/prj-csv/index.html")
 		pages.StaticFile("/prj-csv/", "./web/prj-csv/index.html")
 		pages.StaticFile("/prj-csv/dashboard", "./web/prj-csv/index.html")
+		pages.StaticFile("/prj-csv/operation-dashboard", "./web/prj-ho/operation-dashboard.html")
 		pages.StaticFile("/prj-csv/spk-per-cust", "./web/prj-csv/spk-per-cust.html")
+		pages.StaticFile("/prj-csv/spk-per-cust-ho", "./web/prj-ho/spk-per-cust.html")
+		pages.StaticFile("/prj-csv/warehouse/critical-inventory", "./web/prj-ho/critical-inventory.html")
 		pages.StaticFile("/prj-csv/spk-slash-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/spk-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/summary-per-cust", "./web/prj-csv/summary-per-cust.html")

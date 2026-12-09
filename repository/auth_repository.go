@@ -2,6 +2,7 @@ package repository
 
 import (
 	"asm/models"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -65,16 +66,31 @@ func (r *authRepository) seedDefaultMenus() {
 		_ = r.db.Model(&models.MenuMaster{}).Where("id = ?", mm.ID).Update("modul", "PRJ-CSV").Error
 	}
 
+	// 1b. Pastikan modul WAREHOUSE ada di menumaster (modul PRJ-CSV)
+	var whMm models.MenuMaster
+	if err := r.db.Where("modul = 'PRJ-CSV' AND UPPER(nama) = 'WAREHOUSE'").First(&whMm).Error; err != nil {
+		now := time.Now()
+		whMm = models.MenuMaster{
+			Modul:   "PRJ-CSV",
+			Nama:    "WAREHOUSE",
+			Urut:    "41",
+			Created: &now,
+		}
+		_ = r.db.Create(&whMm).Error
+	}
+
 	// Auto-migrate tabel menu untuk memastikan kolom url dan icon tersedia
 	_ = r.db.AutoMigrate(&models.Menu{})
 
 	// 2. Pastikan seluruh default menu ada dan memiliki URL serta icon yang benar
 	defaultMenus := []models.Menu{
 		{ID: 1, MmID: 1, Nama: "Dashboard", Url: "/prj-csv/dashboard", Icon: "fa-chart-line", Urut: "1", Aktif: 1},
+		{ID: 11, MmID: 1, Nama: "Operation Dashboard", Url: "/prj-csv/operation-dashboard", Icon: "fa-gauge-high", Urut: "2", Aktif: 1},
 		{ID: 2, MmID: 2, Nama: "SPK Per Cust", Url: "/prj-csv/spk-per-cust", Icon: "fa-file-invoice", Urut: "1", Aktif: 1},
 		{ID: 17, MmID: 2, Nama: "SPK /Cust", Url: "/prj-csv/spk-slash-cust", Icon: "fa-file-invoice-dollar", Urut: "2", Aktif: 1},
 		{ID: 3, MmID: 2, Nama: "Summary Per Cust", Url: "/prj-csv/summary-per-cust", Icon: "fa-table-cells-large", Urut: "3", Aktif: 1},
 		{ID: 4, MmID: 2, Nama: "Resume Per Kategori", Url: "/prj-csv/resume-per-kategori", Icon: "fa-border-all", Urut: "4", Aktif: 1},
+		{ID: 12, MmID: 2, Nama: "SPK Per Cust.", Url: "/prj-csv/spk-per-cust-ho", Icon: "fa-file-invoice", Urut: "5", Aktif: 1},
 		{ID: 5, MmID: 3, Nama: "Resume Per Hari", Url: "/prj-csv/produksi/resume-per-hari", Icon: "fa-calendar-day", Urut: "1", Aktif: 1},
 		{ID: 6, MmID: 3, Nama: "Summary Per Driver", Url: "/prj-csv/produksi/summary-per-driver", Icon: "fa-user-tie", Urut: "2", Aktif: 1},
 		{ID: 7, MmID: 3, Nama: "Monitoring Ritase", Url: "/prj-csv/produksi/monitoring-ritase", Icon: "fa-table-columns", Urut: "3", Aktif: 1},
@@ -84,14 +100,12 @@ func (r *authRepository) seedDefaultMenus() {
 		{ID: 20, MmID: 4, Nama: "Laporan Detail Harian", Url: "/prj-csv/colokan-solar/detail-harian", Icon: "fa-calendar-day", Urut: "3", Aktif: 1},
 		{ID: 21, MmID: 4, Nama: "Laporan Rekap Bulanan", Url: "/prj-csv/colokan-solar/rekap-unit", Icon: "fa-chart-column", Urut: "4", Aktif: 1},
 		{ID: 22, MmID: 4, Nama: "Laporan Rekonsiliasi & Anomali", Url: "/prj-csv/colokan-solar/rekonsiliasi-anomali", Icon: "fa-shield-halved", Urut: "5", Aktif: 1},
+		{ID: 13, MmID: whMm.ID, Nama: "Critical Inventory", Url: "/prj-csv/warehouse/critical-inventory", Icon: "fa-boxes-stacked", Urut: "1", Aktif: 1},
 		{ID: 9, MmID: 5, Nama: "Prior Unit", Url: "/prj-csv/prior-unit", Icon: "fa-truck-fast", Urut: "1", Aktif: 1},
 		{ID: 10, MmID: 5, Nama: "Closing Finance", Url: "/prj-csv/closing-finance", Icon: "fa-file-invoice-dollar", Urut: "2", Aktif: 1},
 		{ID: 14, MmID: 9, Nama: "Master User", Url: "/admin/users", Icon: "fa-users-gear", Urut: "1", Aktif: 1},
 		{ID: 15, MmID: 9, Nama: "Master Group", Url: "/admin/groups", Icon: "fa-users-rectangle", Urut: "2", Aktif: 1},
 		{ID: 18, MmID: 9, Nama: "Cron Jobs", Url: "/admin/cron-jobs", Icon: "fa-clock", Urut: "3", Aktif: 1},
-		{ID: 11, MmID: 6, Nama: "Operation Dashboard", Url: "/prj-ho/operation-dashboard", Icon: "fa-gauge-high", Urut: "1", Aktif: 1},
-		{ID: 12, MmID: 7, Nama: "SPK Per Cust", Url: "/prj-ho/spk-per-cust", Icon: "fa-file-invoice", Urut: "1", Aktif: 1},
-		{ID: 13, MmID: 8, Nama: "Critical Inventory", Url: "/prj-ho/warehouse/critical-inventory", Icon: "fa-boxes-stacked", Urut: "1", Aktif: 1},
 	}
 
 	for _, dm := range defaultMenus {
@@ -101,8 +115,17 @@ func (r *authRepository) seedDefaultMenus() {
 			dm.Created = &now
 			_ = r.db.Create(&dm).Error
 		} else {
-			// Update url dan icon jika masih kosong
-			if existing.Url == "" || existing.Icon == "" {
+			// Migrasi otomatis menu eks PRJ-HO (ID 11, 12, 13) ke PRJ-CSV jika masih menunjuk mm_id PRJ-HO atau url /prj-ho/
+			if (dm.ID == 11 || dm.ID == 12 || dm.ID == 13) && (existing.MmID == 6 || existing.MmID == 7 || existing.MmID == 8 || strings.HasPrefix(existing.Url, "/prj-ho/")) {
+				_ = r.db.Model(&models.Menu{}).Where("id = ?", existing.ID).Updates(map[string]interface{}{
+					"mm_id": dm.MmID,
+					"nama":  dm.Nama,
+					"url":   dm.Url,
+					"icon":  dm.Icon,
+					"urut":  dm.Urut,
+				}).Error
+			} else if existing.Url == "" || existing.Icon == "" {
+				// Update url dan icon jika masih kosong
 				_ = r.db.Model(&models.Menu{}).Where("id = ?", existing.ID).Updates(map[string]interface{}{
 					"url":  dm.Url,
 					"icon": dm.Icon,

@@ -162,7 +162,7 @@ func (h *AuthHandler) RequirePageMenuAuth(menuID int) gin.HandlerFunc {
 
 		allowedMenuIDs, err := h.authService.GetAllowedMenuIDs(sess.GrpID)
 		if err != nil {
-			c.Redirect(http.StatusFound, "/prj-csv")
+			c.Redirect(http.StatusFound, "/prj-csv/dashboard")
 			c.Abort()
 			return
 		}
@@ -175,7 +175,7 @@ func (h *AuthHandler) RequirePageMenuAuth(menuID int) gin.HandlerFunc {
 		}
 		if !hasAccess {
 			// Jika tidak punya akses ke menu ini, redirect ke dashboard
-			c.Redirect(http.StatusFound, "/prj-csv")
+			c.Redirect(http.StatusFound, "/prj-csv/dashboard")
 			c.Abort()
 			return
 		}

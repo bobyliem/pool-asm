@@ -99,7 +99,8 @@
           const result = await res.json();
           if (result.status === 'success') {
             const urlParams = new URLSearchParams(window.location.search);
-            const redirectUrl = urlParams.get('redirect') || '/prj-csv';
+            const rawRedirect = urlParams.get('redirect');
+            const redirectUrl = (!rawRedirect || rawRedirect === '/' || rawRedirect === '/prj-csv' || rawRedirect === '/prj-csv/') ? '/prj-csv/dashboard' : rawRedirect;
             window.location.href = redirectUrl;
           }
         }
@@ -175,7 +176,8 @@
 
           setTimeout(() => {
             const urlParams = new URLSearchParams(window.location.search);
-            const redirectUrl = urlParams.get('redirect') || '/prj-csv';
+            const rawRedirect = urlParams.get('redirect');
+            const redirectUrl = (!rawRedirect || rawRedirect === '/' || rawRedirect === '/prj-csv' || rawRedirect === '/prj-csv/') ? '/prj-csv/dashboard' : rawRedirect;
             window.location.href = redirectUrl;
           }, 600);
         } else {

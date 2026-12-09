@@ -54,7 +54,6 @@ func main() {
 	}
 
 	fmt.Printf("ASM Server is running on port %s...\n", port)
-	fmt.Printf("Access HO Dashboard:   http://localhost:%s/prj-ho\n", port)
 	fmt.Printf("Access CSV Dashboard:  http://localhost:%s/prj-csv\n", port)
 	fmt.Printf("WhatsApp Scan QR:      http://localhost:%s/wa/qr\n", port)
 	fmt.Printf("WhatsApp Bot Status:   http://localhost:%s/wa/status\n", port)
