@@ -1763,9 +1763,9 @@ func (r *solarRepository) SubmitIsiSolar(req models.InputIsiSolarRequest) error 
 		}
 
 		// Tangki yang induk nya = 0 (misal TANGKI-CCK):
-		// CALL sp_tangki_sedot(tanggal, jam, 14, isi_liter, isi_liter, 15, 'FillUnit');
+		// CALL sp_tangki_sedot(tanggal, jam, 14, isi_liter, 0, u.ID, 'FillUnit');
 		callSQL := "CALL sp_tangki_sedot(?, ?, 14, ?, ?, ?, 'FillUnit')"
-		if err := r.db.Exec(callSQL, req.Tanggal, req.Jam, req.IsiLiter, req.IsiLiter, u.ID).Error; err != nil {
+		if err := r.db.Exec(callSQL, req.Tanggal, req.Jam, req.IsiLiter, 0, u.ID).Error; err != nil {
 			return fmt.Errorf("gagal mengeksekusi sp_tangki_sedot: %w", err)
 		}
 		return nil

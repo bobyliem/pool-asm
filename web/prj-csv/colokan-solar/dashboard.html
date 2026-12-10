@@ -1908,9 +1908,9 @@
 
           if (subtitle) {
             if (isTangki) {
-              subtitle.textContent = 'Rincian mutasi tangki, unit yang disupply, keterangan, pengeluaran solar, pengisian, dan subtotal per hari.';
+              subtitle.textContent = 'Rincian mutasi tangki, unit yang disupply, keterangan, pengeluaran solar, dan pengisian.';
             } else {
-              subtitle.textContent = 'Rincian mutasi HM, waktu kerja, solar awal, pemakaian, pengisian, sisa solar, dan subtotal per hari.';
+              subtitle.textContent = 'Rincian mutasi HM, waktu kerja, solar awal, pemakaian, pengisian, dan sisa solar.';
             }
           }
 
@@ -1969,19 +1969,18 @@
           let grandTotalIsi = 0;
           let html = '';
 
-          Object.entries(groups).forEach(([dKey, rows]) => {
-            let dayWkt = 0;
-            let dayPakai = 0;
-            let dayIsi = 0;
+          const colSpan = isTangki ? 7 : 8;
+          const groupEntries = Object.entries(groups);
 
+          groupEntries.forEach(([dKey, rows], groupIdx) => {
             rows.forEach(r => {
               const pakaiNum = parseNum(r.pakai);
               const isiNum = parseNum(r.isi);
               const wktNum = parseNum(r.wkt_kerja);
 
-              dayWkt += wktNum;
-              dayPakai += pakaiNum;
-              dayIsi += isiNum;
+              grandTotalWkt += wktNum;
+              grandTotalPakai += pakaiNum;
+              grandTotalIsi += isiNum;
 
               const pakaiClass = (pakaiNum > 0) ? 'text-rose-600 font-bold' : 'text-slate-400';
               const isiClass = (isiNum > 0) ? 'text-emerald-600 font-bold' : 'text-slate-400';
@@ -2018,38 +2017,11 @@
               }
             });
 
-            grandTotalWkt += dayWkt;
-            grandTotalPakai += dayPakai;
-            grandTotalIsi += dayIsi;
-
-            // Baris Subtotal per Hari
-            if (isTangki) {
+            // Garis horisontal pemisah antar hari (menggantikan baris subtotal)
+            if (groupIdx < groupEntries.length - 1) {
               html += `
-                <tr class="bg-amber-50/70 font-bold border-y border-amber-200/90 text-slate-800 select-none">
-                  <td class="py-1.5 px-2.5 font-sans border-r border-slate-200 text-center">
-                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-amber-800 bg-amber-200/80 px-2 py-0.5 rounded shadow-2xs">Subtotal</span>
-                  </td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-rose-700 bg-rose-100/60 font-black font-mono">${dayPakai > 0 ? formatNumber(dayPakai, 1) : '-'}</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-emerald-700 bg-emerald-100/60 font-black font-mono">${dayIsi > 0 ? formatNumber(dayIsi, 1) : '-'}</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
-                  <td class="py-1.5 px-2.5 text-left border-r border-slate-200 text-slate-400 font-mono">-</td>
-                  <td class="py-1.5 px-2.5 text-left text-slate-400 font-mono">-</td>
-                </tr>
-              `;
-            } else {
-              html += `
-                <tr class="bg-blue-50/70 font-bold border-y border-blue-200/90 text-slate-800 select-none">
-                  <td class="py-1.5 px-2.5 font-sans border-r border-slate-200 text-center">
-                    <span class="text-[10px] uppercase tracking-wider font-extrabold text-blue-800 bg-blue-200/80 px-2 py-0.5 rounded shadow-2xs">Subtotal</span>
-                  </td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-blue-800 bg-blue-100/60 font-black font-mono">${formatNumber(dayWkt, 2)}</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-rose-700 bg-rose-100/60 font-black font-mono">${dayPakai > 0 ? formatNumber(dayPakai, 1) : '-'}</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-emerald-700 bg-emerald-100/60 font-black font-mono">${dayIsi > 0 ? formatNumber(dayIsi, 1) : '-'}</td>
-                  <td class="py-1.5 px-2.5 text-right border-r border-slate-200 text-slate-400 font-mono">-</td>
+                <tr aria-hidden="true">
+                  <td colspan="${colSpan}" class="p-0 border-0"><div class="border-t-2 border-slate-300 w-full"></div></td>
                 </tr>
               `;
             }
