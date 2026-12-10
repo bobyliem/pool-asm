@@ -830,15 +830,15 @@
                   ${escHtml(mainLocationOrNopol)}
                 </div>
 
-                <!-- SKU + Ukuran (kiri) | Velg (kanan) -->
+                <!-- SN (kiri) | Velg (kanan) -->
                 <div class="flex justify-between text-[10px] ${theme.subText} mt-0.5 gap-1">
-                  <span class="font-semibold truncate">${escHtml(skuUkuranText)}</span>
+                  <span class="font-bold truncate" title="Serial Number">SN: ${escHtml(item.sn)}</span>
                   <span class="font-bold shrink-0 ml-1">${escHtml(velgText)}</span>
                 </div>
 
-                <!-- Footer tipis: SN & Tombol Aksi -->
+                <!-- Footer tipis: SKU + Ukuran & Tombol Aksi -->
                 <div class="text-[9.5px] mt-1.5 pt-1 border-t ${theme.footerBorder} flex justify-between items-center gap-1">
-                  <span class="font-mono font-semibold ${theme.subText} truncate" title="Serial Number">SN: ${escHtml(item.sn)}</span>
+                  <span class="font-semibold ${theme.subText} truncate" title="SKU • Ukuran">${escHtml(skuUkuranText)}</span>
                   <div class="flex items-center gap-1 shrink-0">
                     <button onclick="openLogsModal(${item.id}, '${escHtml(item.sn)}')" class="px-1.5 py-0.5 rounded bg-white/90 hover:bg-white border border-slate-300 text-slate-700 text-[9.5px] font-semibold cursor-pointer flex items-center gap-1" title="Riwayat Log">
                       <i class="fa-solid fa-clock-rotate-left text-[8.5px]"></i>
