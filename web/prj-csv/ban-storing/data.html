@@ -823,16 +823,16 @@
 
             <!-- BODY CARD: LINE 3 -->
             <div class="px-2 pt-1.5 pb-2 flex gap-2 items-center">
-              <i class="fa-solid fa-dharmachakra ${theme.iconColor} text-lg shrink-0"></i>
+              <i onclick="openLogsModal(${item.id})" class="fa-solid fa-dharmachakra ${theme.iconColor} text-lg shrink-0 cursor-pointer hover:opacity-75 transition" title="Lihat Riwayat Log"></i>
               <div class="leading-tight w-full min-w-0">
                 <!-- active_nopol (BOLD ukuran lebih besar, fallback current_location_ref) -->
-                <div class="font-extrabold ${nopolTextColor} truncate text-sm" title="Nopol / Lokasi Saat Ini">
+                <a href="#" onclick="event.preventDefault(); openLogsModal(${item.id})" class="block font-extrabold ${nopolTextColor} truncate text-sm hover:underline cursor-pointer" title="Klik untuk lihat Riwayat Log">
                   ${escHtml(mainLocationOrNopol)}
-                </div>
+                </a>
 
                 <!-- SN (kiri) | Velg (kanan) -->
                 <div class="flex justify-between text-[10px] ${theme.subText} mt-0.5 gap-1">
-                  <span class="font-bold truncate" title="Serial Number">SN: ${escHtml(item.sn)}</span>
+                  <a href="#" onclick="event.preventDefault(); openLogsModal(${item.id})" class="font-bold truncate hover:underline cursor-pointer" title="Klik untuk lihat Riwayat Log">SN: ${escHtml(item.sn)}</a>
                   <span class="font-bold shrink-0 ml-1">${escHtml(velgText)}</span>
                 </div>
 
@@ -840,10 +840,6 @@
                 <div class="text-[9.5px] mt-1.5 pt-1 border-t ${theme.footerBorder} flex justify-between items-center gap-1">
                   <span class="font-semibold ${theme.subText} truncate" title="SKU • Ukuran">${escHtml(skuUkuranText)}</span>
                   <div class="flex items-center gap-1 shrink-0">
-                    <button onclick="openLogsModal(${item.id}, '${escHtml(item.sn)}')" class="px-1.5 py-0.5 rounded bg-white/90 hover:bg-white border border-slate-300 text-slate-700 text-[9.5px] font-semibold cursor-pointer flex items-center gap-1" title="Riwayat Log">
-                      <i class="fa-solid fa-clock-rotate-left text-[8.5px]"></i>
-                      <span>Log</span>
-                    </button>
                     <button onclick="openUpdateModal(${item.id})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-900 text-white text-[9.5px] font-bold cursor-pointer flex items-center gap-1" title="Update / Mutasi">
                       <i class="fa-solid fa-pen-to-square text-[8.5px]"></i>
                       <span>Update</span>
@@ -1065,7 +1061,9 @@
 
     // ================= MODAL LOGS =================
     async function openLogsModal(id, sn) {
-      document.getElementById('logsModalSn').innerText = sn || id;
+      const item = allItems.find(x => x.id === id);
+      const displaySn = sn || (item && item.sn) || id;
+      document.getElementById('logsModalSn').innerText = displaySn;
       const container = document.getElementById('logsContainer');
       container.innerHTML = `<div class="text-center text-slate-400 py-6">Memuat riwayat log...</div>`;
       document.getElementById('logsModal').classList.remove('hidden');
