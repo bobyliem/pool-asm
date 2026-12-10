@@ -76,6 +76,8 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.StaticFile("/prj-csv/spk-per-cust", "./web/prj-csv/spk-per-cust.html")
 		pages.StaticFile("/prj-csv/spk-per-cust-ho", "./web/prj-ho/spk-per-cust.html")
 		pages.StaticFile("/prj-csv/warehouse/critical-inventory", "./web/prj-ho/critical-inventory.html")
+		pages.StaticFile("/prj-csv/ban-storing/data", "./web/prj-csv/ban-storing/data.html")
+		pages.StaticFile("/prj-csv/ban-storing", "./web/prj-csv/ban-storing/data.html")
 		pages.StaticFile("/prj-csv/spk-slash-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/spk-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/summary-per-cust", "./web/prj-csv/summary-per-cust.html")
@@ -161,6 +163,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 	var solarHandler *handler.SolarHandler
 	var stockpileSyncHandler *handler.StockpileSyncHandler
 	var cronHandler *handler.CronHandler
+	var banStoringHandler *handler.BanStoringHandler
 
 	csvSyncSvc := service.NewCsvSyncService(dbCsv)
 	csvSyncHandler := handler.NewCsvSyncHandler(csvSyncSvc)
@@ -194,6 +197,10 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 
 		stockpileSyncSvc := service.NewStockpileSyncService(dbCsv)
 		stockpileSyncHandler = handler.NewStockpileSyncHandler(stockpileSyncSvc)
+
+		banStoringRepo := repository.NewBanStoringRepository(dbCsv)
+		banStoringSvc := service.NewBanStoringService(banStoringRepo)
+		banStoringHandler = handler.NewBanStoringHandler(banStoringSvc)
 
 		cronSvc := service.NewCronService(dbCsv, csvSyncSvc, solarSyncSvc, stockpileSyncSvc, waBot)
 		cronSvc.Start()
@@ -298,6 +305,19 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 			api.GET("/solar/dashboard/unit-mutasi", solarHandler.GetUnitMutasi3Hari)
 			api.POST("/solar/dashboard/input-colokan", solarHandler.SubmitColokan)
 			api.POST("/solar/dashboard/input-isi", solarHandler.SubmitIsiSolar)
+		}
+
+		// Ban Storing Endpoints
+		if banStoringHandler != nil {
+			banStoringGroup := api.Group("/ban-storing")
+			if authHandler != nil {
+				banStoringGroup.Use(authHandler.RequireAuth())
+			}
+			banStoringGroup.GET("", banStoringHandler.GetAll)
+			banStoringGroup.GET("/options", banStoringHandler.GetOptions)
+			banStoringGroup.GET("/:id/logs", banStoringHandler.GetLogs)
+			banStoringGroup.POST("", banStoringHandler.Create)
+			banStoringGroup.PUT("/:id/mutasi", banStoringHandler.Mutasi)
 		}
 
 		// Auth & Administrator Endpoints

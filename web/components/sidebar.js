@@ -148,6 +148,12 @@ class AppSidebar extends HTMLElement {
           ]
         },
         {
+          title: "BAN STORING",
+          submenus: [
+            { id: "data-ban-storing", label: "Data Ban Storing", icon: "fa-dharmachakra", href: "/prj-csv/ban-storing/data", menuId: 25 }
+          ]
+        },
+        {
           title: "MASTER DATA",
           submenus: [
             { id: "prior-unit", label: "Prior Unit", icon: "fa-truck-fast", href: "/prj-csv/prior-unit", menuId: 9 },
