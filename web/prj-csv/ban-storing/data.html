@@ -59,9 +59,6 @@
             <span class="text-xs font-semibold text-slate-600">Area:</span>
             <select id="filterArea" onchange="onAreaChange(this.value)" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
               <option value="ALL">Semua Area</option>
-              <option value="Cicangkal">Cicangkal</option>
-              <option value="Cilegon">Cilegon</option>
-              <option value="Lampung">Lampung</option>
             </select>
           </div>
 
@@ -229,11 +226,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-[11px] font-bold text-slate-700 mb-1">Site <span class="text-rose-600">*</span></label>
-            <select id="createSite" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500">
-              <option value="Cicangkal" selected>Cicangkal</option>
-              <option value="Cilegon">Cilegon</option>
-              <option value="Lampung">Lampung</option>
-            </select>
+            <select id="createSite" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500"></select>
           </div>
 
           <div>
@@ -322,8 +315,9 @@
         </div>
 
         <div>
-          <label class="block text-[11px] font-bold text-slate-700 mb-1">Source Ref / Tujuan Ref <span class="text-rose-600">*</span></label>
+          <label class="block text-[11px] font-bold text-slate-700 mb-1"><span id="labelTargetRef">Source Ref / Tujuan Ref</span> <span class="text-rose-600">*</span></label>
           <input id="updateTargetRef" type="text" required oninput="syncNopolFromTargetRef()" placeholder="Contoh: B 9001 AAA / Gudang Utama / Site Cilegon" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500" />
+          <select id="updateTargetSiteSelect" class="hidden w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500"></select>
         </div>
 
         <div id="hintPindahSite" class="hidden bg-rose-50 border border-rose-300 text-rose-800 px-3 py-2 rounded-lg text-[11px]">
@@ -420,7 +414,7 @@
     let activeStatusTab = 'ALL';
     let activeSubFilter = 'ALL'; // 'ALL' | 'PINDAH_SITE' | ukuran_name
     let formOptions = {
-      sites: ['Cicangkal', 'Cilegon', 'Lampung'],
+      sites: [],
       skus: [],
       ukurans: [],
       velgs: [],
@@ -803,13 +797,17 @@
         const skuUkuranText = `${item.sku_name || '-'} • ${item.ukuran_name || '-'}`;
         const velgText = item.velg_name || '-';
 
+        const badgeTag = item.is_read_only
+          ? `<span class="ml-1.5 bg-white/25 text-white text-[9px] px-1 rounded">DARI ${escHtml((item.site || '').toUpperCase())}</span>`
+          : theme.badgeTag;
+
         return `
           <div class="border ${theme.cardClass} rounded text-[11px] overflow-hidden shadow-2xs hover:shadow-xs transition shrink-0">
             <!-- HEADER CARD: LINE 1 & LINE 2 -->
             <div class="${theme.headerBg} font-bold px-2 py-1 text-[10px]">
               <!-- Line 1: statuss | active_borrowed_at -->
               <div class="flex justify-between items-center">
-                <span class="truncate pr-1 flex items-center">${idx + 1}. ${escHtml(item.statuss)}${escHtml(daysSuffix)}${theme.badgeTag}</span>
+                <span class="truncate pr-1 flex items-center">${idx + 1}. ${escHtml(item.statuss)}${escHtml(daysSuffix)}${badgeTag}</span>
                 <span class="font-normal text-[9px] shrink-0">${escHtml(borrowedText)}</span>
               </div>
               <!-- Line 2: Area (hanya muncul saat filter = Semua Area) -->
@@ -839,12 +837,14 @@
                 <!-- Footer tipis: SKU + Ukuran & Tombol Aksi -->
                 <div class="text-[9.5px] mt-1.5 pt-1 border-t ${theme.footerBorder} flex justify-between items-center gap-1">
                   <span class="font-semibold ${theme.subText} truncate" title="SKU • Ukuran">${escHtml(skuUkuranText)}</span>
+                  ${!item.is_read_only ? `
                   <div class="flex items-center gap-1 shrink-0">
                     <button onclick="openUpdateModal(${item.id})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-900 text-white text-[9.5px] font-bold cursor-pointer flex items-center gap-1" title="Update / Mutasi">
                       <i class="fa-solid fa-pen-to-square text-[8.5px]"></i>
                       <span>Update</span>
                     </button>
                   </div>
+                  ` : ''}
                 </div>
               </div>
             </div>
@@ -873,7 +873,11 @@
     // ================= MODAL CREATE (CREATE_MASUK) =================
     function openCreateModal() {
       document.getElementById('createForm').reset();
-      document.getElementById('createSite').value = 'Cicangkal';
+      const createSiteEl = document.getElementById('createSite');
+      if (createSiteEl && createSiteEl.options.length > 0) {
+        const hasCicangkal = Array.from(createSiteEl.options).some(o => o.value === 'Cicangkal');
+        createSiteEl.value = hasCicangkal ? 'Cicangkal' : createSiteEl.options[0].value;
+      }
       document.getElementById('createErrorBox').classList.add('hidden');
       updateCreateSourcePlaceholder();
       document.getElementById('createModal').classList.remove('hidden');
@@ -939,9 +943,12 @@
     }
 
     // ================= MODAL UPDATE / MUTASI =================
+    let currentUpdateItem = null;
+
     function openUpdateModal(id) {
       const item = allItems.find(x => x.id === id);
       if (!item) return;
+      currentUpdateItem = item;
 
       document.getElementById('updateForm').reset();
       document.getElementById('updateErrorBox').classList.add('hidden');
@@ -983,7 +990,30 @@
       targetTypeEl.value = cfg.type;
       targetRefEl.placeholder = cfg.placeholder;
 
-      document.getElementById('hintPindahSite').classList.toggle('hidden', action !== 'OUT_PINDAH_SITE');
+      const targetSiteEl = document.getElementById('updateTargetSiteSelect');
+      const labelTargetRef = document.getElementById('labelTargetRef');
+      const isPindahSite = action === 'OUT_PINDAH_SITE';
+
+      if (isPindahSite) {
+        const currentSite = ((currentUpdateItem && currentUpdateItem.site) || '').trim().toLowerCase();
+        const siteList = Array.isArray(formOptions.sites) ? formOptions.sites : [];
+        const targetSites = siteList.filter(s => String(s || '').trim().toLowerCase() !== currentSite);
+
+        targetSiteEl.innerHTML = targetSites.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+        targetRefEl.classList.add('hidden');
+        targetRefEl.required = false;
+        targetSiteEl.classList.remove('hidden');
+        targetSiteEl.required = true;
+        if (labelTargetRef) labelTargetRef.innerText = 'Tujuan Site';
+      } else {
+        targetSiteEl.classList.add('hidden');
+        targetSiteEl.required = false;
+        targetRefEl.classList.remove('hidden');
+        targetRefEl.required = true;
+        if (labelTargetRef) labelTargetRef.innerText = 'Source Ref / Tujuan Ref';
+      }
+
+      document.getElementById('hintPindahSite').classList.toggle('hidden', !isPindahSite);
       document.getElementById('groupNopolDates').classList.toggle('hidden', !(action === 'OUT_UNIT_STORING' || action === 'OUT_DIPAKAI'));
       document.getElementById('groupReturnedAt').classList.toggle('hidden', action !== 'IN_GUDANG');
       document.getElementById('groupReplacedTire').classList.toggle('hidden', action !== 'OUT_DIPAKAI');
@@ -1023,10 +1053,15 @@
       const btn = document.getElementById('btnSubmitUpdate');
       btn.disabled = true;
 
+      const actionType = document.getElementById('updateActionType').value;
+      const targetRef = actionType === 'OUT_PINDAH_SITE'
+        ? document.getElementById('updateTargetSiteSelect').value.trim()
+        : document.getElementById('updateTargetRef').value.trim();
+
       const payload = {
-        action_type: document.getElementById('updateActionType').value,
+        action_type: actionType,
         target_type: document.getElementById('updateTargetType').value,
-        target_ref: document.getElementById('updateTargetRef').value.trim(),
+        target_ref: targetRef,
         nopol: document.getElementById('updateNopol').value.trim(),
         borrowed_at: document.getElementById('updateBorrowedAt').value,
         returned_at: document.getElementById('updateReturnedAt').value,

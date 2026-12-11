@@ -15,6 +15,7 @@ import (
 type BanStoringRepository interface {
 	GetAll(site, search string) ([]models.BanStoringCardItem, error)
 	GetOptions() (*models.BanStoringOptionsResponse, error)
+	SiteExists(site string) (bool, error)
 	GetLogs(banStoringID uint64) ([]models.BanStoringLog, error)
 	Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error)
 	Mutasi(id uint64, req *models.BanStoringUpdateRequest, actorName string) (*models.BanStoring, error)
@@ -68,9 +69,18 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 
 	var args []interface{}
 	trimmedSite := strings.TrimSpace(site)
-	if trimmedSite != "" && strings.ToUpper(trimmedSite) != "ALL" {
-		query += " AND UPPER(TRIM(COALESCE(bs.site, ''))) = UPPER(?)"
-		args = append(args, trimmedSite)
+	isSpecificSite := trimmedSite != "" && strings.ToUpper(trimmedSite) != "ALL"
+	if isSpecificSite {
+		query += ` AND (
+			UPPER(TRIM(COALESCE(bs.site, ''))) = UPPER(?)
+			OR (
+				bs.statuss = 'AVAILABLE'
+				AND UPPER(TRIM(COALESCE(bs.current_location_type, ''))) = 'SITE_LAIN'
+				AND UPPER(TRIM(COALESCE(bs.current_location_ref, ''))) = UPPER(?)
+			)
+		)`
+		args = append(args, trimmedSite, trimmedSite)
+
 	}
 
 	trimmedSearch := strings.TrimSpace(search)
@@ -124,6 +134,9 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 			(strings.EqualFold(items[i].LastActionType, "OUT_PINDAH_SITE") || strings.EqualFold(items[i].CurrentLocationType, "SITE_LAIN")) {
 			items[i].IsPindahSite = true
 		}
+		if isSpecificSite && !strings.EqualFold(strings.TrimSpace(items[i].Site), trimmedSite) {
+			items[i].IsReadOnly = true
+		}
 	}
 
 	statusRank := func(s string) int {
@@ -155,7 +168,23 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 	return items, nil
 }
 
+func (r *banStoringRepository) SiteExists(site string) (bool, error) {
+	var cnt int64
+	err := r.db.Model(&models.BanStoringSite{}).
+		Where("LOWER(TRIM(COALESCE(site, ''))) = LOWER(?)", strings.TrimSpace(site)).
+		Count(&cnt).Error
+	return cnt > 0, err
+}
+
 func (r *banStoringRepository) GetOptions() (*models.BanStoringOptionsResponse, error) {
+	var siteRows []models.BanStoringSite
+	if err := r.db.Where("site IS NOT NULL AND TRIM(site) != ''").Order("id ASC").Find(&siteRows).Error; err != nil {
+		return nil, err
+	}
+	sites := make([]string, 0, len(siteRows))
+	for _, s := range siteRows {
+		sites = append(sites, strings.TrimSpace(s.Site))
+	}
 	var skus []models.BanStoringSku
 	if err := r.db.Order("sku ASC, id ASC").Find(&skus).Error; err != nil {
 		return nil, err
@@ -172,7 +201,7 @@ func (r *banStoringRepository) GetOptions() (*models.BanStoringOptionsResponse, 
 	}
 
 	return &models.BanStoringOptionsResponse{
-		Sites:       []string{"Cicangkal", "Cilegon", "Lampung"},
+		Sites:       sites,
 		Skus:        skus,
 		Ukurans:     ukurans,
 		Velgs:       velgs,

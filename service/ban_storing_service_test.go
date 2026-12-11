@@ -17,6 +17,9 @@ func (m *mockBanStoringRepo) GetAll(site, search string) ([]models.BanStoringCar
 func (m *mockBanStoringRepo) GetOptions() (*models.BanStoringOptionsResponse, error) {
 	return &models.BanStoringOptionsResponse{}, nil
 }
+func (m *mockBanStoringRepo) SiteExists(site string) (bool, error) {
+	return site == "Cicangkal" || site == "Cilegon" || site == "Lampung", nil
+}
 func (m *mockBanStoringRepo) GetLogs(banStoringID uint64) ([]models.BanStoringLog, error) {
 	return nil, nil
 }

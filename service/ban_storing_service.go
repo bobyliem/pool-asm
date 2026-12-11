@@ -24,12 +24,6 @@ func NewBanStoringService(repo repository.BanStoringRepository) BanStoringServic
 	return &banStoringService{repo: repo}
 }
 
-var allowedSites = map[string]bool{
-	"Cicangkal": true,
-	"Cilegon":   true,
-	"Lampung":   true,
-}
-
 var allowedLocationTypes = map[string]bool{
 	"GUDANG":        true,
 	"SITE_LAIN":     true,
@@ -59,8 +53,12 @@ func (s *banStoringService) GetLogs(banStoringID uint64) ([]models.BanStoringLog
 
 func (s *banStoringService) Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error) {
 	req.Site = strings.TrimSpace(req.Site)
-	if !allowedSites[req.Site] {
-		return nil, fmt.Errorf("Site tidak valid: %s (harus Cicangkal, Cilegon, atau Lampung)", req.Site)
+	exists, err := s.repo.SiteExists(req.Site)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, fmt.Errorf("Site tidak valid atau belum terdaftar di ban_storing_site: %s", req.Site)
 	}
 	req.SourceType = strings.TrimSpace(req.SourceType)
 	if !allowedLocationTypes[req.SourceType] {

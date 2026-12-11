@@ -2,6 +2,17 @@ package models
 
 import "time"
 
+// Master Site Ban Storing
+type BanStoringSite struct {
+	ID      int        `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
+	Site    string     `gorm:"column:site" json:"site"`
+	Created *time.Time `gorm:"column:created" json:"created"`
+}
+
+func (BanStoringSite) TableName() string {
+	return "ban_storing_site"
+}
+
 // Master SKU Ban Storing
 type BanStoringSku struct {
 	ID      int        `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
@@ -106,6 +117,7 @@ type BanStoringCardItem struct {
 	ScrapReason         *string    `gorm:"column:scrap_reason" json:"scrap_reason"`
 	LastActionType      string     `gorm:"column:last_action_type" json:"last_action_type"`
 	IsPindahSite        bool       `gorm:"-" json:"is_pindah_site"`
+	IsReadOnly          bool       `gorm:"-" json:"is_read_only"`
 	CreatedAt           time.Time  `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt           time.Time  `gorm:"column:updated_at" json:"updated_at"`
 }
