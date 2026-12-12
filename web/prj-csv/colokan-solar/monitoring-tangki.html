@@ -155,15 +155,29 @@
           <!-- Tanggal Awal -->
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] font-bold text-slate-600">Dari:</span>
-            <input type="date" id="filterTglAwal" onchange="onDateChange()"
-              class="bg-slate-200 border border-slate-400 font-bold text-slate-800 text-xs px-2 py-0.5 rounded-md focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-inner cursor-pointer" />
+            <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-400 rounded-md px-2 py-0.5 shadow-inner cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-600 text-[10.5px]"></i>
+              <span id="filterTglAwalDisplay" class="font-bold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+              <input type="date" id="filterTglAwal" onchange="onDateChange()"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Awal"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
           </div>
 
           <!-- Tanggal Akhir -->
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] font-bold text-slate-600">Sampai:</span>
-            <input type="date" id="filterTglAkhir" onchange="onDateChange()"
-              class="bg-slate-200 border border-slate-400 font-bold text-slate-800 text-xs px-2 py-0.5 rounded-md focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-inner cursor-pointer" />
+            <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-400 rounded-md px-2 py-0.5 shadow-inner cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-600 text-[10.5px]"></i>
+              <span id="filterTglAkhirDisplay" class="font-bold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+              <input type="date" id="filterTglAkhir" onchange="onDateChange()"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Akhir"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
           </div>
 
           <!-- Quick Range Presets -->
@@ -279,17 +293,40 @@
       });
     }
 
+    const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    function parseDateParts(tglStr) {
+      if (!tglStr) return null;
+      const clean = String(tglStr).substring(0, 10);
+      const parts = clean.split('-');
+      if (parts.length !== 3) return null;
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (isNaN(day) || !SHORT_MONTHS[monthIdx]) return null;
+      return { year: parts[0], monthName: SHORT_MONTHS[monthIdx], day };
+    }
+
     // Format tanggal YYYY-MM-DD menjadi "1 Dec" (tanpa tahun)
     function formatShortDateNoYear(tglStr) {
       if (!tglStr) return '';
-      const clean = String(tglStr).substring(0, 10);
-      const parts = clean.split('-');
-      if (parts.length !== 3) return tglStr;
-      const monthIdx = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      if (isNaN(day) || !months[monthIdx]) return tglStr;
-      return `${day} ${months[monthIdx]}`;
+      const p = parseDateParts(tglStr);
+      return p ? `${p.day} ${p.monthName}` : tglStr;
+    }
+
+    // Format tanggal YYYY-MM-DD menjadi "31-Dec-2026"
+    function formatFilterDateDisplay(tglStr) {
+      if (!tglStr) return '-';
+      const p = parseDateParts(tglStr);
+      return p ? `${String(p.day).padStart(2, '0')}-${p.monthName}-${p.year}` : tglStr;
+    }
+
+    function updateDateDisplays() {
+      const awalInput = document.getElementById('filterTglAwal');
+      const akhirInput = document.getElementById('filterTglAkhir');
+      const awalDisplay = document.getElementById('filterTglAwalDisplay');
+      const akhirDisplay = document.getElementById('filterTglAkhirDisplay');
+      if (awalDisplay) awalDisplay.textContent = formatFilterDateDisplay(awalInput ? awalInput.value : '');
+      if (akhirDisplay) akhirDisplay.textContent = formatFilterDateDisplay(akhirInput ? akhirInput.value : '');
     }
 
     // Format rentang tglawal - tglakhir dari filter parameter (contoh: "1 Dec - 3 Dec")
@@ -374,6 +411,7 @@
       const tglAkhirInput = document.getElementById('filterTglAkhir');
       if (tglAwalInput) tglAwalInput.value = tglAwal;
       if (tglAkhirInput) tglAkhirInput.value = tglAkhir;
+      updateDateDisplays();
       saveDateSession();
     }
 
@@ -398,6 +436,7 @@
     }
 
     function onDateChange() {
+      updateDateDisplays();
       saveDateSession();
       fetchData(1);
     }
@@ -428,6 +467,7 @@
         start.setDate(start.getDate() - days);
         tglAwalInput.value = start.toISOString().split('T')[0];
       }
+      updateDateDisplays();
       saveDateSession();
       fetchData(1);
     }

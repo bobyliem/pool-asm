@@ -76,12 +76,16 @@
 
         <!-- Right Side: Filter Tanggal, Filter Area, Search & Refresh -->
         <div class="flex flex-wrap items-center gap-1.5">
-          <!-- Filter Tanggal (Background abu-abu sesuai request) -->
-          <div class="flex items-center gap-1.5 bg-slate-200 border border-slate-300 rounded-lg px-2 py-0.5 shadow-2xs">
+          <!-- Filter Tanggal (Background abu-abu sesuai request, tampilan format 31-Dec-2026) -->
+          <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-lg px-2 py-0.5 shadow-2xs transition cursor-pointer">
             <i class="fa-regular fa-calendar-days text-slate-700 text-[11px]"></i>
             <span class="text-[11px] font-semibold text-slate-700">Tanggal:</span>
+            <span id="filterTanggalDisplay" class="text-xs font-bold text-slate-800 whitespace-nowrap select-none">-</span>
+            <i class="fa-solid fa-chevron-down text-[9px] text-slate-500 ml-0.5"></i>
             <input type="date" id="filterTanggal" onchange="onDateChange(this.value)"
-              class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer" />
+              onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+              aria-label="Filter Tanggal"
+              class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
           </div>
 
           <!-- Quick Search Unit -->
@@ -787,6 +791,8 @@
       `;
     }
 
+    const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
     // Format "Input Terakhir": 31 Dec 2026 23:59
     function formatLastInputDateTime(tglStr, jamInt) {
       if (!tglStr) return '-';
@@ -798,8 +804,7 @@
       const day = parseInt(parts[2], 10);
       const dayStr = String(day).padStart(2, '0');
 
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const monthName = months[monthIdx] || parts[1];
+      const monthName = SHORT_MONTHS[monthIdx] || parts[1];
 
       let timeStr = '00:00';
       if (jamInt !== null && jamInt !== undefined && jamInt > 0) {
@@ -807,6 +812,26 @@
       }
 
       return `${dayStr} ${monthName} ${year} ${timeStr}`;
+    }
+
+    // Format Filter Tanggal UI: 31-Dec-2026
+    function formatFilterDateDisplay(tglStr) {
+      if (!tglStr) return '-';
+      const clean = String(tglStr).substring(0, 10);
+      const parts = clean.split('-');
+      if (parts.length !== 3) return tglStr;
+      const year = parts[0];
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (isNaN(day) || !SHORT_MONTHS[monthIdx]) return tglStr;
+      return `${String(day).padStart(2, '0')}-${SHORT_MONTHS[monthIdx]}-${year}`;
+    }
+
+    function updateFilterTanggalDisplay(tglStr) {
+      const displayEl = document.getElementById('filterTanggalDisplay');
+      if (displayEl) {
+        displayEl.textContent = formatFilterDateDisplay(tglStr);
+      }
     }
 
     // Initialize Hours Dropdown (01:00 - 24:00)
@@ -893,6 +918,7 @@
     // Date Filter Change
     function onDateChange(date) {
       selectedDate = date;
+      updateFilterTanggalDisplay(date);
       loadDashboardUnits();
     }
 
@@ -1103,7 +1129,7 @@
                 </div>
               </div>
 
-              <!-- Sub-header: Avg Konsumsi / AVG Tangki & Ketahanan Stok -->
+              <!-- Sub-header: Total Pakai / AVG Tangki & Ketahanan Stok -->
               <div class="flex items-center justify-between pt-1 pb-1">
                 ${isTangki ? `
                   <div class="flex items-center gap-1 text-[10px] text-slate-700">
@@ -1117,9 +1143,9 @@
                   </div>
                 ` : `
                   <div class="flex items-center gap-1 text-[10px] text-slate-700">
-                    <span class="text-slate-500 font-medium text-[9.5px]">Avg Konsumsi:</span>
-                    <span class="font-bold text-slate-800 font-mono">${formatNumber(u.avg_liter_per_hm, 2)}</span>
-                    <span class="text-[8.5px] text-slate-400">L/HM</span>
+                    <span class="text-slate-500 font-medium text-[9.5px]">Total Pakai:</span>
+                    <span class="font-bold ${u.hari_pakai > 0 ? 'text-rose-700' : 'text-slate-800'} font-mono">${formatNumber(u.hari_pakai, 1)}</span>
+                    <span class="text-[8.5px] text-slate-400">L</span>
                   </div>
                   <div class="text-[9.5px] text-slate-400 font-mono">
                     ${formatKonsumsiBadge(u.konsumsi, u.level1, u.konsumsi2)}
@@ -1179,19 +1205,17 @@
                 </div>
               `}
 
-              <!-- Refill & Pakai on selected date (Jika ada) -->
-              ${(u.hari_isi > 0 || u.hari_pakai > 0) ? `
-                <div class="grid grid-cols-2 gap-1 text-[9px] text-slate-600 mb-1.5 bg-amber-50/60 border border-amber-200/60 px-1.5 py-0.5 rounded">
-                  <div class="flex justify-between items-center pr-1 border-r border-amber-200/50">
-                    <span class="text-slate-500">Refill:</span>
-                    <span class="font-bold text-emerald-700">+${formatNumber(u.hari_isi, 1)} L</span>
-                  </div>
-                  <div class="flex justify-between items-center pl-1">
-                    <span class="text-slate-500">Pakai:</span>
-                    <span class="font-bold text-rose-700">-${formatNumber(u.hari_pakai, 1)} L</span>
-                  </div>
+              <!-- Refill & Pakai on selected date (Selalu tampil) -->
+              <div class="grid grid-cols-2 gap-1 text-[9px] text-slate-600 mb-1.5 ${(u.hari_isi > 0 || u.hari_pakai > 0) ? 'bg-amber-50/60 border-amber-200/60' : 'bg-slate-50/80 border-slate-200/70'} border px-1.5 py-0.5 rounded">
+                <div class="flex justify-between items-center pr-1 border-r ${(u.hari_isi > 0 || u.hari_pakai > 0) ? 'border-amber-200/50' : 'border-slate-200/70'}">
+                  <span class="text-slate-500">Refill:</span>
+                  <span class="font-bold ${u.hari_isi > 0 ? 'text-emerald-700' : 'text-slate-400'}">${u.hari_isi > 0 ? '+' : ''}${formatNumber(u.hari_isi || 0, 1)} L</span>
                 </div>
-              ` : ''}
+                <div class="flex justify-between items-center pl-1">
+                  <span class="text-slate-500">Pakai:</span>
+                  <span class="font-bold ${u.hari_pakai > 0 ? 'text-rose-700' : 'text-slate-400'}">${u.hari_pakai > 0 ? '-' : ''}${formatNumber(u.hari_pakai || 0, 1)} L</span>
+                </div>
+              </div>
 
               <!-- Secondary Details: Terakhir Input (Format: 31 Dec 2026 23:59) -->
               <div class="flex justify-between items-center text-[9.5px] mb-1.5 px-1.5 py-0.5 rounded transition ${lastInputBoxClass}">
@@ -2133,6 +2157,7 @@
       if (filterTgl) {
         filterTgl.value = todayStr;
         selectedDate = todayStr;
+        updateFilterTanggalDisplay(todayStr);
       }
 
       loadDashboardUnits();
