@@ -62,6 +62,7 @@ type BanStoring struct {
 	ActiveNopol         *string    `gorm:"column:active_nopol" json:"active_nopol"`
 	ActiveBorrowedAt    *time.Time `gorm:"column:active_borrowed_at" json:"active_borrowed_at"`
 	ScrapReason         *string    `gorm:"column:scrap_reason" json:"scrap_reason"`
+	Inactive            int        `gorm:"column:inactive" json:"inactive"`
 	CreatedAt           time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt           time.Time  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
@@ -115,6 +116,7 @@ type BanStoringCardItem struct {
 	BorrowedDays        int        `gorm:"-" json:"borrowed_days"`
 	HasBorrowedDays     bool       `gorm:"-" json:"has_borrowed_days"`
 	ScrapReason         *string    `gorm:"column:scrap_reason" json:"scrap_reason"`
+	Inactive            int        `gorm:"column:inactive" json:"inactive"`
 	LastActionType      string     `gorm:"column:last_action_type" json:"last_action_type"`
 	IsPindahSite        bool       `gorm:"-" json:"is_pindah_site"`
 	IsReadOnly          bool       `gorm:"-" json:"is_read_only"`
@@ -141,10 +143,32 @@ type BanStoringCreateRequest struct {
 	Velg           int    `json:"velg" binding:"required"`
 	SourceType     string `json:"source_type" binding:"required"`
 	SourceRef      string `json:"source_ref" binding:"required"`
-	Notes          string `json:"notes"`
+	Notes                string `json:"notes"`
+	ReplacedBanStoringID uint64 `json:"replaced_ban_storing_id"`
 }
 
 // Request Update / Mutasi Ban Storing
+// Ringkasan Stok Ban Storing per Site & Ukuran
+type BanStoringSummaryItem struct {
+	Site      string  `gorm:"column:site" json:"site"`
+	Ukuran    string  `gorm:"column:ukuran" json:"ukuran"`
+	StokAwal  float64 `gorm:"column:stokAwal" json:"stokAwal"`
+	Masuk     float64 `gorm:"column:masuk" json:"masuk"`
+	Keluar    float64 `gorm:"column:keluar" json:"keluar"`
+	StokAkhir float64 `gorm:"column:stokAkhir" json:"stokAkhir"`
+}
+
+// Detail Log Mutasi pada Modal Summary Ban Storing
+type BanStoringSummaryDetailItem struct {
+	Site       string `gorm:"column:site" json:"site"`
+	Tgl        string `gorm:"column:tgl" json:"tgl"`
+	StokSn     string `gorm:"column:stok_sn" json:"stok_sn"`
+	SnMasuk    string `gorm:"column:snMasuk" json:"snMasuk"`
+	SnKeluar   string `gorm:"column:snKeluar" json:"snKeluar"`
+	ActionType string `gorm:"column:action_type" json:"action_type"`
+	NoPolisi   string `gorm:"column:noPolisi" json:"noPolisi"`
+}
+
 type BanStoringUpdateRequest struct {
 	ActionType       string `json:"action_type" binding:"required"`
 	TargetType       string `json:"target_type" binding:"required"`

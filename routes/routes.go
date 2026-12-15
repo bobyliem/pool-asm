@@ -77,6 +77,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.StaticFile("/prj-csv/spk-per-cust-ho", "./web/prj-ho/spk-per-cust.html")
 		pages.StaticFile("/prj-csv/warehouse/critical-inventory", "./web/prj-ho/critical-inventory.html")
 		pages.StaticFile("/prj-csv/ban-storing/data", "./web/prj-csv/ban-storing/data.html")
+		pages.StaticFile("/prj-csv/ban-storing/summary", "./web/prj-csv/ban-storing/summary.html")
 		pages.StaticFile("/prj-csv/ban-storing", "./web/prj-csv/ban-storing/data.html")
 		pages.StaticFile("/prj-csv/spk-slash-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/spk-cust", "./web/prj-csv/spk-slash-cust.html")
@@ -315,6 +316,8 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 			}
 			banStoringGroup.GET("", banStoringHandler.GetAll)
 			banStoringGroup.GET("/options", banStoringHandler.GetOptions)
+			banStoringGroup.GET("/summary", banStoringHandler.GetSummary)
+			banStoringGroup.GET("/summary/detail", banStoringHandler.GetSummaryDetail)
 			banStoringGroup.GET("/:id/logs", banStoringHandler.GetLogs)
 			banStoringGroup.POST("", banStoringHandler.Create)
 			banStoringGroup.PUT("/:id/mutasi", banStoringHandler.Mutasi)

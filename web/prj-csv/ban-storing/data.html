@@ -209,7 +209,7 @@
       <div class="bg-blue-600 text-white px-4 py-2.5 flex items-center justify-between">
         <div class="flex items-center gap-2 font-bold text-sm">
           <i class="fa-solid fa-plus-circle"></i>
-          <span>Tambah Ban Storing (CREATE_MASUK)</span>
+          <span id="createModalTitleText">Tambah Ban Storing (CREATE_MASUK)</span>
         </div>
         <button onclick="closeCreateModal()" class="text-white/80 hover:text-white cursor-pointer">
           <i class="fa-solid fa-xmark text-base"></i>
@@ -249,13 +249,13 @@
             <select id="createVelg" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500"></select>
           </div>
 
-          <div>
+          <div id="createSourceTypeGroup">
             <label class="block text-[11px] font-bold text-slate-700 mb-1">Source <span class="text-rose-600">*</span></label>
             <select id="createSourceType" onchange="updateCreateSourcePlaceholder()" required class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500"></select>
           </div>
         </div>
 
-        <div>
+        <div id="createSourceRefGroup">
           <label class="block text-[11px] font-bold text-slate-700 mb-1">Source Ref <span class="text-rose-600">*</span></label>
           <input id="createSourceRef" type="text" required placeholder="Contoh: Gudang Utama / B 9001 AAA / Site Cilegon" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500" />
         </div>
@@ -571,11 +571,24 @@
     }
 
     function updateTopStatusCards() {
-      const counts = { ALL: allItems.length, AVAILABLE: 0, ON_STORING: 0, USED: 0, UNAVAILABLE: 0 };
+      const activeItems = allItems.filter(item => Number(item.inactive || 0) === 0);
+      const selectedArea = (document.getElementById('filterArea')?.value || 'ALL').trim();
+      const isSpecificArea = selectedArea !== '' && selectedArea.toUpperCase() !== 'ALL';
+
+      const semuaBanItems = isSpecificArea
+        ? activeItems.filter(item => String(item.site || '').trim().toLowerCase() === selectedArea.toLowerCase())
+        : activeItems;
+
+      const counts = { ALL: semuaBanItems.length, AVAILABLE: 0, ON_STORING: 0, USED: 0, UNAVAILABLE: 0 };
+      let allPindahCount = 0;
       let pindahCount = 0;
       let availGudangCount = 0;
 
-      allItems.forEach(item => {
+      semuaBanItems.forEach(item => {
+        if (item.is_pindah_site) allPindahCount++;
+      });
+
+      activeItems.forEach(item => {
         const st = (item.statuss || '').toUpperCase();
         if (counts[st] !== undefined) counts[st]++;
         if (item.is_pindah_site) {
@@ -586,8 +599,8 @@
       });
 
       document.getElementById('badge_ALL').innerText = counts.ALL;
-      document.getElementById('sub_ALL_normal').innerText = counts.ALL - pindahCount;
-      document.getElementById('sub_ALL_pindah').innerText = pindahCount;
+      document.getElementById('sub_ALL_normal').innerText = counts.ALL - allPindahCount;
+      document.getElementById('sub_ALL_pindah').innerText = allPindahCount;
 
       document.getElementById('badge_AVAILABLE').innerText = counts.AVAILABLE;
       document.getElementById('sub_AVAILABLE_gudang').innerText = availGudangCount;
@@ -801,20 +814,25 @@
           ? `<span class="ml-1.5 bg-white/25 text-white text-[9px] px-1 rounded">DARI ${escHtml((item.site || '').toUpperCase())}</span>`
           : theme.badgeTag;
 
+        const isUnavailable = String(item.statuss || '').toUpperCase() === 'UNAVAILABLE';
+        const isInactiveUnavailable = isUnavailable && Number(item.inactive || 0) === 1;
+        const strikeCls = isInactiveUnavailable ? 'line-through' : '';
+        const cardOpacityCls = isInactiveUnavailable ? 'opacity-75' : '';
+
         return `
-          <div class="border ${theme.cardClass} rounded text-[11px] overflow-hidden shadow-2xs hover:shadow-xs transition shrink-0">
+          <div class="border ${theme.cardClass} ${cardOpacityCls} rounded text-[11px] overflow-hidden shadow-2xs hover:shadow-xs transition shrink-0">
             <!-- HEADER CARD: LINE 1 & LINE 2 -->
             <div class="${theme.headerBg} font-bold px-2 py-1 text-[10px]">
               <!-- Line 1: statuss | active_borrowed_at -->
               <div class="flex justify-between items-center">
-                <span class="truncate pr-1 flex items-center">${idx + 1}. ${escHtml(item.statuss)}${escHtml(daysSuffix)}${badgeTag}</span>
-                <span class="font-normal text-[9px] shrink-0">${escHtml(borrowedText)}</span>
+                <span class="truncate pr-1 flex items-center ${strikeCls}">${idx + 1}. ${escHtml(item.statuss)}${escHtml(daysSuffix)}${badgeTag}</span>
+                <span class="font-normal text-[9px] shrink-0 ${strikeCls}">${escHtml(borrowedText)}</span>
               </div>
               <!-- Line 2: Area (hanya muncul saat filter = Semua Area) -->
               ${isAllArea && item.site ? `
                 <div class="flex items-center gap-1 text-[9px] font-semibold mt-0.5 pt-0.5 border-t border-current/20 opacity-95">
                   <i class="fa-solid fa-location-dot text-[8px]"></i>
-                  <span class="truncate">${escHtml(item.site)}</span>
+                  <span class="truncate ${strikeCls}">${escHtml(item.site)}</span>
                 </div>
               ` : ''}
             </div>
@@ -824,27 +842,36 @@
               <i onclick="openLogsModal(${item.id})" class="fa-solid fa-dharmachakra ${theme.iconColor} text-lg shrink-0 cursor-pointer hover:opacity-75 transition" title="Lihat Riwayat Log"></i>
               <div class="leading-tight w-full min-w-0">
                 <!-- active_nopol (BOLD ukuran lebih besar, fallback current_location_ref) -->
-                <a href="#" onclick="event.preventDefault(); openLogsModal(${item.id})" class="block font-extrabold ${nopolTextColor} truncate text-sm hover:underline cursor-pointer" title="Klik untuk lihat Riwayat Log">
+                <a href="#" onclick="event.preventDefault(); openLogsModal(${item.id})" class="block font-extrabold ${nopolTextColor} ${strikeCls} truncate text-sm hover:underline cursor-pointer" title="Klik untuk lihat Riwayat Log">
                   ${escHtml(mainLocationOrNopol)}
                 </a>
 
                 <!-- SN (kiri) | Velg (kanan) -->
                 <div class="flex justify-between text-[10px] ${theme.subText} mt-0.5 gap-1">
-                  <a href="#" onclick="event.preventDefault(); openLogsModal(${item.id})" class="font-bold truncate hover:underline cursor-pointer" title="Klik untuk lihat Riwayat Log">SN: ${escHtml(item.sn)}</a>
-                  <span class="font-bold shrink-0 ml-1">${escHtml(velgText)}</span>
+                  <a href="#" onclick="event.preventDefault(); openLogsModal(${item.id})" class="font-bold truncate hover:underline cursor-pointer ${strikeCls}" title="Klik untuk lihat Riwayat Log">SN: ${escHtml(item.sn)}</a>
+                  <span class="font-bold shrink-0 ml-1 ${strikeCls}">${escHtml(velgText)}</span>
                 </div>
 
                 <!-- Footer tipis: SKU + Ukuran & Tombol Aksi -->
                 <div class="text-[9.5px] mt-1.5 pt-1 border-t ${theme.footerBorder} flex justify-between items-center gap-1">
-                  <span class="font-semibold ${theme.subText} truncate" title="SKU • Ukuran">${escHtml(skuUkuranText)}</span>
-                  ${!item.is_read_only ? `
+                  <span class="font-semibold ${theme.subText} truncate ${strikeCls}" title="SKU • Ukuran">${escHtml(skuUkuranText)}</span>
+                  ${!isUnavailable ? `
                   <div class="flex items-center gap-1 shrink-0">
                     <button onclick="openUpdateModal(${item.id})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-900 text-white text-[9.5px] font-bold cursor-pointer flex items-center gap-1" title="Update / Mutasi">
                       <i class="fa-solid fa-pen-to-square text-[8.5px]"></i>
                       <span>Update</span>
                     </button>
                   </div>
-                  ` : ''}
+                  ` : (!isInactiveUnavailable ? `
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openReplacementModal(${item.id})" class="px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[9.5px] font-bold cursor-pointer flex items-center gap-1" title="Replacement Ban Unavailable">
+                      <i class="fa-solid fa-rotate text-[8.5px]"></i>
+                      <span>Replacement</span>
+                    </button>
+                  </div>
+                  ` : `
+                  <span class="text-[9px] font-semibold text-slate-400 shrink-0">Replaced</span>
+                  `)}
                 </div>
               </div>
             </div>
@@ -870,20 +897,127 @@
       `;
     }
 
-    // ================= MODAL CREATE (CREATE_MASUK) =================
-    function openCreateModal() {
+    // ================= MODAL CREATE / REPLACEMENT (CREATE_MASUK) =================
+    let replacementSourceItem = null;
+
+    function configureCreateModalState({ isReplacement = false, item = null } = {}) {
+      replacementSourceItem = isReplacement ? item : null;
       document.getElementById('createForm').reset();
-      const createSiteEl = document.getElementById('createSite');
-      if (createSiteEl && createSiteEl.options.length > 0) {
-        const hasCicangkal = Array.from(createSiteEl.options).some(o => o.value === 'Cicangkal');
-        createSiteEl.value = hasCicangkal ? 'Cicangkal' : createSiteEl.options[0].value;
+
+      const titleEl = document.getElementById('createModalTitleText');
+      if (titleEl) {
+        titleEl.innerText = isReplacement
+          ? 'Replacement Ban Storing (CREATE_MASUK)'
+          : 'Tambah Ban Storing (CREATE_MASUK)';
       }
+
+      const createSiteEl = document.getElementById('createSite');
+      const createVelgEl = document.getElementById('createVelg');
+      const sourceTypeGroup = document.getElementById('createSourceTypeGroup');
+      const sourceRefGroup = document.getElementById('createSourceRefGroup');
+      const sourceTypeEl = document.getElementById('createSourceType');
+      const sourceRefEl = document.getElementById('createSourceRef');
+      const notesEl = document.getElementById('createNotes');
+
+      const disabledClasses = ['bg-slate-100', 'text-slate-600', 'cursor-not-allowed'];
+
+      if (isReplacement && item) {
+        if (createSiteEl) {
+          const itemSiteLower = String(item.site || '').trim().toLowerCase();
+          const matchedOpt = Array.from(createSiteEl.options).find(
+            o => String(o.value || '').trim().toLowerCase() === itemSiteLower
+          );
+          if (matchedOpt) {
+            createSiteEl.value = matchedOpt.value;
+          } else if (item.site) {
+            const opt = document.createElement('option');
+            opt.value = item.site;
+            opt.text = item.site;
+            createSiteEl.add(opt);
+            createSiteEl.value = item.site;
+          }
+          createSiteEl.disabled = true;
+          createSiteEl.classList.add(...disabledClasses);
+        }
+
+        if (createVelgEl) {
+          const targetVelg = String(item.velg || '');
+          const matchedVelg = Array.from(createVelgEl.options).find(o => o.value === targetVelg);
+          if (!matchedVelg && item.velg) {
+            const opt = document.createElement('option');
+            opt.value = targetVelg;
+            opt.text = item.velg_name || targetVelg;
+            createVelgEl.add(opt);
+          }
+          createVelgEl.value = targetVelg;
+          createVelgEl.disabled = true;
+          createVelgEl.classList.add(...disabledClasses);
+        }
+
+        const resolvedSite = (createSiteEl?.value || item.site || '').trim();
+        if (sourceTypeGroup) sourceTypeGroup.classList.add('hidden');
+        if (sourceRefGroup) sourceRefGroup.classList.add('hidden');
+        if (sourceTypeEl) {
+          sourceTypeEl.required = false;
+          sourceTypeEl.value = 'GUDANG';
+        }
+        if (sourceRefEl) {
+          sourceRefEl.required = false;
+          sourceRefEl.value = `GUDANG ${resolvedSite.toUpperCase()}`.trim();
+        }
+        if (notesEl) {
+          notesEl.placeholder = item.sn
+            ? `Contoh: Pengganti ban rusak (SN ${item.sn})`
+            : 'Contoh: Pengganti ban rusak';
+        }
+      } else {
+        if (createSiteEl) {
+          createSiteEl.disabled = false;
+          createSiteEl.classList.remove(...disabledClasses);
+          if (createSiteEl.options.length > 0) {
+            const hasCicangkal = Array.from(createSiteEl.options).some(o => o.value === 'Cicangkal');
+            createSiteEl.value = hasCicangkal ? 'Cicangkal' : createSiteEl.options[0].value;
+          }
+        }
+        if (createVelgEl) {
+          createVelgEl.disabled = false;
+          createVelgEl.classList.remove(...disabledClasses);
+        }
+        if (sourceTypeGroup) sourceTypeGroup.classList.remove('hidden');
+        if (sourceRefGroup) sourceRefGroup.classList.remove('hidden');
+        if (sourceTypeEl) sourceTypeEl.required = true;
+        if (sourceRefEl) sourceRefEl.required = true;
+        if (notesEl) notesEl.placeholder = 'Contoh: Stok awal ban storing';
+        updateCreateSourcePlaceholder();
+      }
+
       document.getElementById('createErrorBox').classList.add('hidden');
-      updateCreateSourcePlaceholder();
       document.getElementById('createModal').classList.remove('hidden');
     }
 
+    function openCreateModal() {
+      configureCreateModalState({ isReplacement: false });
+    }
+
+    function openReplacementModal(itemId) {
+      const item = allItems.find(x => Number(x.id) === Number(itemId));
+      if (!item) {
+        showToast('Data ban tidak ditemukan', true);
+        return;
+      }
+      if (String(item.statuss || '').toUpperCase() !== 'UNAVAILABLE') {
+        showToast('Replacement hanya tersedia untuk ban berstatus UNAVAILABLE', true);
+        return;
+      }
+      if (Number(item.inactive || 0) === 1) {
+        showToast('Ban tersebut sudah pernah di-replacement', true);
+        return;
+      }
+      configureCreateModalState({ isReplacement: true, item });
+    }
+
     function closeCreateModal() {
+      replacementSourceItem = null;
       document.getElementById('createModal').classList.add('hidden');
     }
 
@@ -908,15 +1042,22 @@
       const btn = document.getElementById('btnSubmitCreate');
       btn.disabled = true;
 
+      const isReplacement = !!replacementSourceItem;
+      const siteVal = document.getElementById('createSite').value || (replacementSourceItem ? replacementSourceItem.site : '');
+      const velgVal = parseInt(document.getElementById('createVelg').value, 10) || (replacementSourceItem ? replacementSourceItem.velg : 0);
+
       const payload = {
-        site: document.getElementById('createSite').value,
+        site: siteVal,
         sn: document.getElementById('createSn').value.trim(),
         sku: parseInt(document.getElementById('createSku').value, 10),
         ukuran_jenis_ban: parseInt(document.getElementById('createUkuran').value, 10),
-        velg: parseInt(document.getElementById('createVelg').value, 10),
-        source_type: document.getElementById('createSourceType').value,
-        source_ref: document.getElementById('createSourceRef').value.trim(),
-        notes: document.getElementById('createNotes').value.trim()
+        velg: velgVal,
+        source_type: isReplacement ? 'GUDANG' : document.getElementById('createSourceType').value,
+        source_ref: isReplacement
+          ? `GUDANG ${String(siteVal || '').trim().toUpperCase()}`.trim()
+          : document.getElementById('createSourceRef').value.trim(),
+        notes: document.getElementById('createNotes').value.trim(),
+        replaced_ban_storing_id: isReplacement ? Number(replacementSourceItem.id) : 0
       };
 
       try {
@@ -928,7 +1069,7 @@
         const json = await res.json();
         if (res.ok && json.status === 'success') {
           closeCreateModal();
-          showToast(json.message || 'Data berhasil ditambahkan');
+          showToast(json.message || (isReplacement ? 'Data replacement berhasil ditambahkan' : 'Data berhasil ditambahkan'));
           await fetchBanStoringData();
         } else {
           errBox.innerText = json.message || 'Gagal menyimpan data';
@@ -943,11 +1084,23 @@
     }
 
     // ================= MODAL UPDATE / MUTASI =================
+    const ALLOWED_ACTIONS_BY_LOCATION = {
+      GUDANG: ['OUT_UNIT_STORING', 'OUT_PINDAH_SITE', 'BUANG_UNAVAILABLE'],
+      SITE_LAIN: ['IN_GUDANG', 'OUT_DIPAKAI', 'OUT_UNIT_STORING', 'OUT_PINDAH_SITE', 'BUANG_UNAVAILABLE'],
+      UNIT_STORING: ['IN_GUDANG', 'OUT_PINDAH_SITE', 'OUT_DIPAKAI'],
+      UNIT_TERPAKAI: ['IN_GUDANG']
+    };
+    const INCOMING_SITE_LAIN_ACTIONS = ['OUT_UNIT_STORING', 'OUT_PINDAH_SITE', 'BUANG_UNAVAILABLE'];
+
     let currentUpdateItem = null;
 
     function openUpdateModal(id) {
       const item = allItems.find(x => x.id === id);
       if (!item) return;
+      if (String(item.statuss || '').toUpperCase() === 'UNAVAILABLE') {
+        showToast('Ban berstatus UNAVAILABLE tidak dapat di-update', true);
+        return;
+      }
       currentUpdateItem = item;
 
       document.getElementById('updateForm').reset();
@@ -960,10 +1113,15 @@
       document.getElementById('updateInfoLoc').innerText = `${item.current_location_type}: ${item.current_location_ref}`;
 
       const actionSelect = document.getElementById('updateActionType');
-      if (item.statuss === 'ON_STORING') {
-        actionSelect.value = 'IN_GUDANG';
-      } else {
-        actionSelect.value = 'OUT_UNIT_STORING';
+      const currLoc = String(item.current_location_type || '').trim().toUpperCase();
+      const allowedActions = (item.is_read_only && currLoc === 'SITE_LAIN')
+        ? INCOMING_SITE_LAIN_ACTIONS
+        : (ALLOWED_ACTIONS_BY_LOCATION[currLoc] || (formOptions.action_types || []));
+      actionSelect.innerHTML = allowedActions.map(at =>
+        `<option value="${escHtml(at)}">${escHtml(at)}</option>`
+      ).join('');
+      if (allowedActions.length > 0) {
+        actionSelect.value = allowedActions[0];
       }
       onUpdateActionChange();
       document.getElementById('updateModal').classList.remove('hidden');

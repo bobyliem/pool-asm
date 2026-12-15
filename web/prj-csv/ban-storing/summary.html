@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Summary Ban Storing - BAN Storing - ASM Workshop</title>
+  <link rel="icon" type="image/png" href="/web/images/logo-sar.png" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <!-- SheetJS for Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Modul Komponen Header & Sidebar -->
+  <script src="/web/components/header.js?v=24" defer></script>
+  <script src="/web/components/sidebar.js?v=25" defer></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 5px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans flex flex-col h-screen overflow-hidden">
+
+  <!-- MODUL HEADER -->
+  <app-header app-title="Sampurna Workshop (CSV)" user-name="admin"></app-header>
+
+  <!-- BODY CONTENT (SIDEBAR + MAIN) -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- MODUL NAVIGATION SIDEBAR -->
+    <app-sidebar active-menu="Summary Ban Storing"></app-sidebar>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 p-5 overflow-y-auto bg-slate-50 flex flex-col gap-4">
+
+      <!-- Top Header & Date Session Filter -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center space-x-3">
+            <h2 class="text-xl font-bold text-gray-800">Summary Ban Storing</h2>
+            <span class="bg-blue-100 text-blue-700 text-xs font-semibold px-2.5 py-0.5 rounded-full">BAN Storing</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+            <i class="fa-regular fa-clock text-[10px] text-slate-400"></i>
+            <span>Klik salah satu baris untuk melihat detail mutasi SN.</span>
+            <span class="text-slate-300">•</span>
+            <span>Update: <span id="lastUpdateText" class="font-semibold text-slate-700">-</span></span>
+          </div>
+        </div>
+
+        <!-- Right Controls: Area, tglAwal, tglAkhir (31-Dec-2026), Hari Ini, Refresh, Export -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Filter Area (ban_storing_site) -->
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 shadow-xs">
+            <i class="fa-solid fa-location-dot text-blue-600 text-xs"></i>
+            <span class="text-[11px] font-semibold text-slate-600">Area:</span>
+            <select id="filterArea" onchange="onAreaChange(this.value)" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
+              <option value="ALL">Semua Area</option>
+            </select>
+          </div>
+
+          <!-- Tanggal Awal -->
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 shadow-xs">
+            <span class="text-[11px] font-semibold text-slate-600">Dari:</span>
+            <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-2 py-0.5 cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-700 text-[11px]"></i>
+              <span id="filterTglAwalDisplay" class="font-bold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+              <input type="date" id="filterTglAwal" onchange="onDateChange()"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Awal"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Tanggal Akhir -->
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 shadow-xs">
+            <span class="text-[11px] font-semibold text-slate-600">Sampai:</span>
+            <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-2 py-0.5 cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-700 text-[11px]"></i>
+              <span id="filterTglAkhirDisplay" class="font-bold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+              <input type="date" id="filterTglAkhir" onchange="onDateChange()"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Akhir"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+          </div>
+
+          <button type="button" onclick="setQuickToday()" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-xs cursor-pointer transition">
+            Hari Ini
+          </button>
+
+          <button type="button" onclick="fetchSummaryData()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+            <i id="refreshIcon" class="fa-solid fa-magnifying-glass text-[10px]"></i>
+            <span>Tampilkan</span>
+          </button>
+
+          <button type="button" onclick="exportSummaryExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+            <i class="fa-solid fa-file-excel text-[11px]"></i>
+            <span>Export Excel</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
+          <div>
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Stok Awal</span>
+            <span id="kpiStokAwal" class="text-lg font-extrabold text-slate-800 font-mono">0</span>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
+            <i class="fa-solid fa-warehouse text-sm"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
+          <div>
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Masuk</span>
+            <span id="kpiMasuk" class="text-lg font-extrabold text-emerald-700 font-mono">0</span>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+            <i class="fa-solid fa-arrow-down text-sm"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
+          <div>
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-rose-700">Total Keluar</span>
+            <span id="kpiKeluar" class="text-lg font-extrabold text-rose-700 font-mono">0</span>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+            <i class="fa-solid fa-arrow-up text-sm"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
+          <div>
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-blue-700">Total Stok Akhir</span>
+            <span id="kpiStokAkhir" class="text-lg font-extrabold text-blue-700 font-mono">0</span>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+            <i class="fa-solid fa-boxes-stacked text-sm"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Table -->
+      <div class="bg-white border border-slate-300 rounded-xl shadow-xs overflow-hidden flex flex-col">
+        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-table-list text-blue-600 text-xs"></i>
+            <span class="text-xs font-bold text-slate-800">Ringkasan Stok per Site &amp; Ukuran</span>
+            <span id="periodBadge" class="bg-blue-100 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-full">-</span>
+          </div>
+          <span class="text-[11px] text-slate-500">Klik baris untuk buka detail mutasi SN</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-100 text-slate-700 text-[11px] font-bold uppercase border-b border-slate-300">
+              <tr>
+                <th class="py-2.5 px-3 text-center w-12 border-r border-slate-200">No</th>
+                <th class="py-2.5 px-3 border-r border-slate-200">Site</th>
+                <th class="py-2.5 px-3 border-r border-slate-200">Ukuran</th>
+                <th class="py-2.5 px-3 text-right border-r border-slate-200">Stok Awal</th>
+                <th class="py-2.5 px-3 text-right border-r border-slate-200 text-emerald-700 bg-emerald-50/40">Masuk</th>
+                <th class="py-2.5 px-3 text-right border-r border-slate-200 text-rose-700 bg-rose-50/40">Keluar</th>
+                <th class="py-2.5 px-3 text-right text-blue-800 bg-blue-50/40">Stok Akhir</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="7" class="py-10 text-center text-slate-400">
+                  <i class="fa-solid fa-spinner fa-spin text-xl mb-1.5 block"></i>
+                  <span>Memuat summary ban storing...</span>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot id="summaryTableFoot" class="hidden bg-slate-100 font-extrabold text-slate-800 border-t-2 border-slate-300 text-xs">
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- MODAL DETAIL MUTASI (NEW WINDOW MODAL) -->
+  <div id="detailModal" onclick="if(event.target === this) closeDetailModal()" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white border border-slate-300 rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Header Modal -->
+      <div class="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between shrink-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <i class="fa-solid fa-list-check text-amber-300"></i>
+          <span class="font-bold text-sm">Detail Mutasi Ban Storing</span>
+          <span id="detailModalTitleBadge" class="bg-white/15 text-amber-200 px-2 py-0.5 rounded text-xs font-bold">-</span>
+          <span id="detailModalPeriodBadge" class="bg-blue-500/30 text-blue-100 px-2 py-0.5 rounded text-[11px] font-semibold">-</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="exportDetailExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-2.5 py-1 rounded flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-file-excel text-[10px]"></i>
+            <span>Export</span>
+          </button>
+          <button type="button" onclick="closeDetailModal()" class="text-white/80 hover:text-white cursor-pointer p-1" title="Tutup (Esc)">
+            <i class="fa-solid fa-xmark text-base"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mini Summary Pills -->
+      <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="bg-white border border-slate-300 px-2 py-0.5 rounded font-semibold text-slate-700">
+            Total Log: <strong id="detailTotalLog" class="text-slate-900">0</strong>
+          </span>
+          <span class="bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-semibold text-emerald-800">
+            SN Masuk: <strong id="detailTotalMasuk">0</strong>
+          </span>
+          <span class="bg-rose-50 border border-rose-200 px-2 py-0.5 rounded font-semibold text-rose-800">
+            SN Keluar: <strong id="detailTotalKeluar">0</strong>
+          </span>
+        </div>
+        <span class="text-slate-400 text-[10.5px]">Tekan <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-slate-600 font-mono">Esc</kbd> untuk menutup</span>
+      </div>
+
+      <!-- Table Detail -->
+      <div class="flex-1 overflow-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-100 text-slate-700 text-[10.5px] font-bold uppercase border-b border-slate-300 sticky top-0 z-10">
+            <tr>
+              <th class="py-2 px-2.5 text-center w-10 border-r border-slate-200">No</th>
+              <th class="py-2 px-2.5 border-r border-slate-200">Site</th>
+              <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Tanggal</th>
+              <th class="py-2 px-2.5 border-r border-slate-200">Stok SN</th>
+              <th class="py-2 px-2.5 border-r border-slate-200 text-emerald-700 bg-emerald-50/40">SN Masuk</th>
+              <th class="py-2 px-2.5 border-r border-slate-200 text-rose-700 bg-rose-50/40">SN Keluar</th>
+              <th class="py-2 px-2.5 border-r border-slate-200">Action Type</th>
+              <th class="py-2 px-2.5">No. Polisi / Tujuan</th>
+            </tr>
+          </thead>
+          <tbody id="detailTableBody" class="divide-y divide-slate-200">
+            <tr>
+              <td colspan="8" class="py-10 text-center text-slate-400">Memuat detail...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="px-4 py-2 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+        <button type="button" onclick="closeDetailModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-xs text-slate-700 cursor-pointer">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let summaryRows = [];
+    let detailRows = [];
+    let currentDetailCtx = { site: '', ukuran: '', tglAwal: '', tglAkhir: '' };
+
+    function escHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getTodayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Format tanggal YYYY-MM-DD menjadi "31-Dec-2026"
+    function formatFilterDateDisplay(tglStr) {
+      if (!tglStr) return '-';
+      const clean = String(tglStr).substring(0, 10);
+      const parts = clean.split('-');
+      if (parts.length !== 3) return tglStr;
+      const year = parts[0];
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (isNaN(day) || !SHORT_MONTHS[monthIdx]) return tglStr;
+      return `${String(day).padStart(2, '0')}-${SHORT_MONTHS[monthIdx]}-${year}`;
+    }
+
+    function updateDateDisplays() {
+      const awalVal = document.getElementById('filterTglAwal')?.value || '';
+      const akhirVal = document.getElementById('filterTglAkhir')?.value || '';
+      const awalDisp = document.getElementById('filterTglAwalDisplay');
+      const akhirDisp = document.getElementById('filterTglAkhirDisplay');
+      if (awalDisp) awalDisp.textContent = formatFilterDateDisplay(awalVal);
+      if (akhirDisp) akhirDisp.textContent = formatFilterDateDisplay(akhirVal);
+
+      const badge = document.getElementById('periodBadge');
+      if (badge) {
+        badge.textContent = `${formatFilterDateDisplay(awalVal)} s/d ${formatFilterDateDisplay(akhirVal)}`;
+      }
+    }
+
+    function saveDateSession() {
+      const tglAwal = document.getElementById('filterTglAwal')?.value || '';
+      const tglAkhir = document.getElementById('filterTglAkhir')?.value || '';
+      if (tglAwal && tglAkhir) {
+        if (window.ASM_SESSION && typeof window.ASM_SESSION.setDateRange === 'function') {
+          window.ASM_SESSION.setDateRange(tglAwal, tglAkhir);
+        }
+        sessionStorage.setItem('tgl_awal', tglAwal);
+        sessionStorage.setItem('tgl_akhir', tglAkhir);
+        sessionStorage.setItem('tglawal', tglAwal);
+        sessionStorage.setItem('tglakhir', tglAkhir);
+        sessionStorage.setItem('asm_tgl_awal', tglAwal);
+        sessionStorage.setItem('asm_tgl_akhir', tglAkhir);
+        sessionStorage.setItem('csv_spk_tglawal', tglAwal);
+        sessionStorage.setItem('csv_spk_tglakhir', tglAkhir);
+      }
+    }
+
+    function initDateFilters() {
+      const today = getTodayString();
+      let tglAwal = '';
+      let tglAkhir = '';
+
+      if (window.ASM_SESSION && typeof window.ASM_SESSION.getDateRange === 'function') {
+        const range = window.ASM_SESSION.getDateRange();
+        tglAwal = range.tglAwal;
+        tglAkhir = range.tglAkhir;
+      }
+
+      if (!tglAwal) {
+        tglAwal = sessionStorage.getItem('tgl_awal') ||
+                  sessionStorage.getItem('tglawal') ||
+                  sessionStorage.getItem('asm_tgl_awal') ||
+                  today;
+      }
+      if (!tglAkhir) {
+        tglAkhir = sessionStorage.getItem('tgl_akhir') ||
+                   sessionStorage.getItem('tglakhir') ||
+                   sessionStorage.getItem('asm_tgl_akhir') ||
+                   today;
+      }
+
+      document.getElementById('filterTglAwal').value = tglAwal;
+      document.getElementById('filterTglAkhir').value = tglAkhir;
+      updateDateDisplays();
+      saveDateSession();
+    }
+
+    async function fetchAreaOptions() {
+      const filterArea = document.getElementById('filterArea');
+      if (!filterArea) return;
+      try {
+        const res = await fetch('/api/v1/ban-storing/options');
+        const json = await res.json();
+        const sites = (json.status === 'success' && json.data && Array.isArray(json.data.sites))
+          ? json.data.sites
+          : [];
+        const savedArea = sessionStorage.getItem('ban_storing_area') || 'ALL';
+        filterArea.innerHTML = '<option value="ALL">Semua Area</option>' +
+          sites.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+        filterArea.value = Array.from(filterArea.options).some(o => o.value === savedArea) ? savedArea : 'ALL';
+      } catch (err) {
+        console.error('Error fetching area options:', err);
+      }
+    }
+
+    function onAreaChange(val) {
+      sessionStorage.setItem('ban_storing_area', val || 'ALL');
+      fetchSummaryData();
+    }
+
+    function onDateChange() {
+      updateDateDisplays();
+      saveDateSession();
+      fetchSummaryData();
+    }
+
+    function setQuickToday() {
+      const today = getTodayString();
+      document.getElementById('filterTglAwal').value = today;
+      document.getElementById('filterTglAkhir').value = today;
+      updateDateDisplays();
+      saveDateSession();
+      fetchSummaryData();
+    }
+
+    function updateLastUpdateDisplay() {
+      const el = document.getElementById('lastUpdateText');
+      if (!el) return;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      el.textContent = `${pad(now.getDate())}-${SHORT_MONTHS[now.getMonth()]}-${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    }
+
+    function fmtNum(val) {
+      const n = Number(val || 0);
+      return Number.isFinite(n) ? n.toLocaleString('id-ID') : '0';
+    }
+
+    async function fetchSummaryData() {
+      const tglAwalRaw = document.getElementById('filterTglAwal')?.value || getTodayString();
+      const tglAkhirRaw = document.getElementById('filterTglAkhir')?.value || getTodayString();
+      const tglAwalParam = formatFilterDateDisplay(tglAwalRaw);
+      const tglAkhirParam = formatFilterDateDisplay(tglAkhirRaw);
+      const areaVal = document.getElementById('filterArea')?.value || 'ALL';
+
+      const refreshIcon = document.getElementById('refreshIcon');
+      if (refreshIcon) refreshIcon.classList.add('fa-spin');
+
+      try {
+        let url = `/api/v1/ban-storing/summary?tglAwal=${encodeURIComponent(tglAwalParam)}&tglAkhir=${encodeURIComponent(tglAkhirParam)}`;
+        if (areaVal && areaVal !== 'ALL') {
+          url += `&site=${encodeURIComponent(areaVal)}`;
+        }
+        const res = await fetch(url);
+        const json = await res.json();
+        if (json.status === 'success') {
+          summaryRows = Array.isArray(json.data) ? json.data : [];
+          renderSummaryTable();
+          updateLastUpdateDisplay();
+        } else {
+          renderSummaryError(json.message || 'Gagal memuat data summary');
+        }
+      } catch (err) {
+        console.error('Error fetching summary:', err);
+        renderSummaryError('Gagal menghubungi server');
+      } finally {
+        if (refreshIcon) refreshIcon.classList.remove('fa-spin');
+      }
+    }
+
+    function renderSummaryError(msg) {
+      document.getElementById('summaryTableBody').innerHTML = `
+        <tr>
+          <td colspan="7" class="py-10 text-center text-rose-600 font-semibold">${escHtml(msg)}</td>
+        </tr>
+      `;
+      document.getElementById('summaryTableFoot').classList.add('hidden');
+    }
+
+    function renderSummaryTable() {
+      const tbody = document.getElementById('summaryTableBody');
+      const tfoot = document.getElementById('summaryTableFoot');
+
+      let totAwal = 0, totMasuk = 0, totKeluar = 0, totAkhir = 0;
+      summaryRows.forEach(r => {
+        totAwal += Number(r.stokAwal || 0);
+        totMasuk += Number(r.masuk || 0);
+        totKeluar += Number(r.keluar || 0);
+        totAkhir += Number(r.stokAkhir || 0);
+      });
+
+      document.getElementById('kpiStokAwal').textContent = fmtNum(totAwal);
+      document.getElementById('kpiMasuk').textContent = fmtNum(totMasuk);
+      document.getElementById('kpiKeluar').textContent = fmtNum(totKeluar);
+      document.getElementById('kpiStokAkhir').textContent = fmtNum(totAkhir);
+
+      if (summaryRows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-10 text-center text-slate-400">Tidak ada data summary ban storing pada periode ini.</td>
+          </tr>
+        `;
+        tfoot.classList.add('hidden');
+        return;
+      }
+
+      tbody.innerHTML = summaryRows.map((r, idx) => {
+        const prevSite = idx > 0 ? summaryRows[idx - 1].site : r.site;
+        const siteBorderClass = (idx > 0 && r.site !== prevSite) ? 'border-t-2 border-slate-300' : '';
+        return `
+          <tr onclick="openDetailModal(${idx})" class="${siteBorderClass} hover:bg-blue-50/70 cursor-pointer transition">
+            <td class="py-2 px-3 text-center text-slate-500 font-mono border-r border-slate-200">${idx + 1}</td>
+            <td class="py-2 px-3 font-bold text-slate-800 border-r border-slate-200">${escHtml(r.site)}</td>
+            <td class="py-2 px-3 font-semibold text-slate-700 border-r border-slate-200">
+              <span class="inline-flex items-center gap-1.5 text-blue-700 hover:underline">
+                <i class="fa-solid fa-dharmachakra text-[10px] text-blue-500"></i>
+                <span>${escHtml(r.ukuran)}</span>
+              </span>
+            </td>
+            <td class="py-2 px-3 text-right font-mono font-semibold text-slate-700 border-r border-slate-200">${fmtNum(r.stokAwal)}</td>
+            <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700 bg-emerald-50/20 border-r border-slate-200">${fmtNum(r.masuk)}</td>
+            <td class="py-2 px-3 text-right font-mono font-bold text-rose-700 bg-rose-50/20 border-r border-slate-200">${fmtNum(r.keluar)}</td>
+            <td class="py-2 px-3 text-right font-mono font-extrabold text-blue-800 bg-blue-50/20">${fmtNum(r.stokAkhir)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="3" class="py-2.5 px-3 text-right uppercase tracking-wider border-r border-slate-300">Grand Total</td>
+          <td class="py-2.5 px-3 text-right font-mono border-r border-slate-300">${fmtNum(totAwal)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-emerald-800 bg-emerald-100/50 border-r border-slate-300">${fmtNum(totMasuk)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-rose-800 bg-rose-100/50 border-r border-slate-300">${fmtNum(totKeluar)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-blue-900 bg-blue-100/50">${fmtNum(totAkhir)}</td>
+        </tr>
+      `;
+      tfoot.classList.remove('hidden');
+    }
+
+    function getActionBadge(actionType) {
+      const at = String(actionType || '').toUpperCase();
+      if (at === 'CREATE_MASUK' || at === 'IN_GUDANG') {
+        return `<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300">${escHtml(at)}</span>`;
+      }
+      if (at === 'OUT_DIPAKAI' || at === 'BUANG_UNAVAILABLE') {
+        return `<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-rose-100 text-rose-800 border border-rose-300">${escHtml(at)}</span>`;
+      }
+      if (at === 'OUT_UNIT_STORING') {
+        return `<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-amber-100 text-amber-800 border border-amber-300">${escHtml(at)}</span>`;
+      }
+      if (at === 'OUT_PINDAH_SITE') {
+        return `<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-purple-100 text-purple-800 border border-purple-300">${escHtml(at)}</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-slate-200 text-slate-800">${escHtml(at)}</span>`;
+    }
+
+    async function openDetailModal(rowIdx) {
+      const row = summaryRows[rowIdx];
+      if (!row) return;
+
+      const tglAwalRaw = document.getElementById('filterTglAwal')?.value || getTodayString();
+      const tglAkhirRaw = document.getElementById('filterTglAkhir')?.value || getTodayString();
+      const tglAwalDisp = formatFilterDateDisplay(tglAwalRaw);
+      const tglAkhirDisp = formatFilterDateDisplay(tglAkhirRaw);
+
+      currentDetailCtx = {
+        site: row.site,
+        ukuran: row.ukuran,
+        tglAwal: tglAwalDisp,
+        tglAkhir: tglAkhirDisp
+      };
+      detailRows = [];
+
+      document.getElementById('detailModalTitleBadge').textContent = `${row.site} • ${row.ukuran}`;
+      document.getElementById('detailModalPeriodBadge').textContent = `${tglAwalDisp} s/d ${tglAkhirDisp}`;
+      document.getElementById('detailTotalLog').textContent = '0';
+      document.getElementById('detailTotalMasuk').textContent = '0';
+      document.getElementById('detailTotalKeluar').textContent = '0';
+      document.getElementById('detailTableBody').innerHTML = `
+        <tr>
+          <td colspan="8" class="py-10 text-center text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-xl mb-1.5 block"></i>
+            <span>Memuat detail mutasi...</span>
+          </td>
+        </tr>
+      `;
+      document.getElementById('detailModal').classList.remove('hidden');
+
+      try {
+        const url = `/api/v1/ban-storing/summary/detail?tglAwal=${encodeURIComponent(tglAwalDisp)}&tglAkhir=${encodeURIComponent(tglAkhirDisp)}&site=${encodeURIComponent(row.site)}&ukuran=${encodeURIComponent(row.ukuran)}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        if (json.status === 'success') {
+          detailRows = Array.isArray(json.data) ? json.data : [];
+          renderDetailTable();
+        } else {
+          document.getElementById('detailTableBody').innerHTML = `
+            <tr><td colspan="8" class="py-8 text-center text-rose-600 font-semibold">${escHtml(json.message || 'Gagal memuat detail')}</td></tr>
+          `;
+        }
+      } catch (err) {
+        document.getElementById('detailTableBody').innerHTML = `
+          <tr><td colspan="8" class="py-8 text-center text-rose-600 font-semibold">Gagal menghubungi server</td></tr>
+        `;
+      }
+    }
+
+    function renderDetailTable() {
+      const tbody = document.getElementById('detailTableBody');
+      let cntMasuk = 0;
+      let cntKeluar = 0;
+      detailRows.forEach(d => {
+        if (d.snMasuk && d.snMasuk.trim() !== '') cntMasuk++;
+        if (d.snKeluar && d.snKeluar.trim() !== '') cntKeluar++;
+      });
+
+      document.getElementById('detailTotalLog').textContent = detailRows.length;
+      document.getElementById('detailTotalMasuk').textContent = cntMasuk;
+      document.getElementById('detailTotalKeluar').textContent = cntKeluar;
+
+      if (detailRows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-10 text-center text-slate-400">Tidak ada log transaksi pada periode dan ukuran ini.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = detailRows.map((d, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-1.5 px-2.5 text-center text-slate-500 font-mono border-r border-slate-200">${idx + 1}</td>
+          <td class="py-1.5 px-2.5 font-semibold text-slate-700 border-r border-slate-200">${escHtml(d.site)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-slate-700 border-r border-slate-200 whitespace-nowrap">${escHtml(d.tgl)}</td>
+          <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 border-r border-slate-200">${escHtml(d.stok_sn)}</td>
+          <td class="py-1.5 px-2.5 font-mono font-bold text-emerald-700 bg-emerald-50/20 border-r border-slate-200">${escHtml(d.snMasuk || '-')}</td>
+          <td class="py-1.5 px-2.5 font-mono font-bold text-rose-700 bg-rose-50/20 border-r border-slate-200">${escHtml(d.snKeluar || '-')}</td>
+          <td class="py-1.5 px-2.5 border-r border-slate-200">${getActionBadge(d.action_type)}</td>
+          <td class="py-1.5 px-2.5 font-semibold text-slate-800">${escHtml(d.noPolisi || '-')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    function exportSummaryExcel() {
+      if (!summaryRows || summaryRows.length === 0) {
+        alert('Tidak ada data summary untuk diexport.');
+        return;
+      }
+      const areaVal = document.getElementById('filterArea')?.value || 'ALL';
+      const areaPrefix = (areaVal && areaVal !== 'ALL') ? `${areaVal}_` : '';
+      const awalDisp = formatFilterDateDisplay(document.getElementById('filterTglAwal')?.value || '');
+      const akhirDisp = formatFilterDateDisplay(document.getElementById('filterTglAkhir')?.value || '');
+      const rows = summaryRows.map((r, i) => ({
+        'No': i + 1,
+        'Site': r.site,
+        'Ukuran': r.ukuran,
+        'Stok Awal': Number(r.stokAwal || 0),
+        'Masuk': Number(r.masuk || 0),
+        'Keluar': Number(r.keluar || 0),
+        'Stok Akhir': Number(r.stokAkhir || 0)
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Summary Ban Storing');
+      XLSX.writeFile(wb, `Summary_Ban_Storing_${areaPrefix}${awalDisp}_sd_${akhirDisp}.xlsx`);
+    }
+
+    function exportDetailExcel() {
+      if (!detailRows || detailRows.length === 0) {
+        alert('Tidak ada data detail untuk diexport.');
+        return;
+      }
+      const rows = detailRows.map((d, i) => ({
+        'No': i + 1,
+        'Site': d.site,
+        'Tanggal': d.tgl,
+        'Stok SN': d.stok_sn,
+        'SN Masuk': d.snMasuk || '',
+        'SN Keluar': d.snKeluar || '',
+        'Action Type': d.action_type,
+        'No. Polisi / Tujuan': d.noPolisi || ''
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Detail Mutasi');
+      XLSX.writeFile(wb, `Detail_Ban_Storing_${currentDetailCtx.site}_${currentDetailCtx.ukuran}_${currentDetailCtx.tglAwal}_sd_${currentDetailCtx.tglAkhir}.xlsx`);
+    }
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        const modal = document.getElementById('detailModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeDetailModal();
+        }
+      }
+    });
+
+    window.onload = async function() {
+      initDateFilters();
+      await fetchAreaOptions();
+      await fetchSummaryData();
+    };
+  </script>
+</body>
+</html>

@@ -2,13 +2,19 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"asm/models"
 )
 
 type mockBanStoringRepo struct {
-	createdReq *models.BanStoringCreateRequest
-	mutasiReq  *models.BanStoringUpdateRequest
+	createdReq    *models.BanStoringCreateRequest
+	mutasiReq     *models.BanStoringUpdateRequest
+	summaryAwal   string
+	summaryAkhir  string
+	summarySite   string
+	detailSite    string
+	detailUkuran  string
 }
 
 func (m *mockBanStoringRepo) GetAll(site, search string) ([]models.BanStoringCardItem, error) {
@@ -22,6 +28,19 @@ func (m *mockBanStoringRepo) SiteExists(site string) (bool, error) {
 }
 func (m *mockBanStoringRepo) GetLogs(banStoringID uint64) ([]models.BanStoringLog, error) {
 	return nil, nil
+}
+func (m *mockBanStoringRepo) GetSummary(tglAwal, tglAkhir, site string) ([]models.BanStoringSummaryItem, error) {
+	m.summaryAwal = tglAwal
+	m.summaryAkhir = tglAkhir
+	m.summarySite = site
+	return []models.BanStoringSummaryItem{}, nil
+}
+func (m *mockBanStoringRepo) GetSummaryDetail(tglAwal, tglAkhir, site, ukuran string) ([]models.BanStoringSummaryDetailItem, error) {
+	m.summaryAwal = tglAwal
+	m.summaryAkhir = tglAkhir
+	m.detailSite = site
+	m.detailUkuran = ukuran
+	return []models.BanStoringSummaryDetailItem{}, nil
 }
 func (m *mockBanStoringRepo) Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error) {
 	m.createdReq = req
@@ -85,5 +104,21 @@ func TestBanStoringServiceValidation(t *testing.T) {
 	}, "tester")
 	if err != nil {
 		t.Fatalf("unexpected error on OUT_PINDAH_SITE: %v", err)
+	}
+
+	// Summary accepts 31-Dec-2026 format and defaults empty to today
+	if _, err := svc.GetSummary("12-Dec-2026", "13-Dec-2026", "Cicangkal"); err != nil {
+		t.Fatalf("unexpected error on GetSummary: %v", err)
+	}
+	if repo.summaryAwal != "2026-12-12" || repo.summaryAkhir != "2026-12-13" || repo.summarySite != "Cicangkal" {
+		t.Fatalf("expected 2026-12-12..2026-12-13 site=Cicangkal, got %s..%s site=%s", repo.summaryAwal, repo.summaryAkhir, repo.summarySite)
+	}
+
+	today := time.Now().Format("2006-01-02")
+	if _, err := svc.GetSummary("", "", ""); err != nil {
+		t.Fatalf("unexpected error on default GetSummary: %v", err)
+	}
+	if repo.summaryAwal != today || repo.summaryAkhir != today {
+		t.Fatalf("expected today (%s), got %s..%s", today, repo.summaryAwal, repo.summaryAkhir)
 	}
 }

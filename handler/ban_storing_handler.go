@@ -83,6 +83,56 @@ func (h *BanStoringHandler) GetLogs(c *gin.Context) {
 	})
 }
 
+func (h *BanStoringHandler) GetSummary(c *gin.Context) {
+	tglAwal := c.Query("tglAwal")
+	if tglAwal == "" {
+		tglAwal = c.Query("tglawal")
+	}
+	tglAkhir := c.Query("tglAkhir")
+	if tglAkhir == "" {
+		tglAkhir = c.Query("tglakhir")
+	}
+	site := c.Query("site")
+	if site == "" {
+		site = c.Query("area")
+	}
+
+	items, err := h.service.GetSummary(tglAwal, tglAkhir, site)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "success",
+		"data":   items,
+	})
+}
+
+func (h *BanStoringHandler) GetSummaryDetail(c *gin.Context) {
+	tglAwal := c.Query("tglAwal")
+	if tglAwal == "" {
+		tglAwal = c.Query("tglawal")
+	}
+	tglAkhir := c.Query("tglAkhir")
+	if tglAkhir == "" {
+		tglAkhir = c.Query("tglakhir")
+	}
+	site := c.Query("site")
+	ukuran := c.Query("ukuran")
+
+	items, err := h.service.GetSummaryDetail(tglAwal, tglAkhir, site, ukuran)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "success",
+		"data":   items,
+	})
+}
+
 func (h *BanStoringHandler) Create(c *gin.Context) {
 	var req models.BanStoringCreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

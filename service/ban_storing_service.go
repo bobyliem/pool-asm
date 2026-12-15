@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"asm/models"
 	"asm/repository"
@@ -12,6 +13,8 @@ type BanStoringService interface {
 	GetAll(site, search string) ([]models.BanStoringCardItem, error)
 	GetOptions() (*models.BanStoringOptionsResponse, error)
 	GetLogs(banStoringID uint64) ([]models.BanStoringLog, error)
+	GetSummary(tglAwal, tglAkhir, site string) ([]models.BanStoringSummaryItem, error)
+	GetSummaryDetail(tglAwal, tglAkhir, site, ukuran string) ([]models.BanStoringSummaryDetailItem, error)
 	Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error)
 	Mutasi(id uint64, req *models.BanStoringUpdateRequest, actorName string) (*models.BanStoring, error)
 }
@@ -49,6 +52,50 @@ func (s *banStoringService) GetOptions() (*models.BanStoringOptionsResponse, err
 
 func (s *banStoringService) GetLogs(banStoringID uint64) ([]models.BanStoringLog, error) {
 	return s.repo.GetLogs(banStoringID)
+}
+
+func normalizeSummaryDate(raw string, fallback time.Time) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fallback.Format("2006-01-02"), nil
+	}
+	for _, layout := range []string{"2006-01-02", "02-Jan-2006", "2-Jan-2006"} {
+		if t, err := time.ParseInLocation(layout, trimmed, time.Local); err == nil {
+			return t.Format("2006-01-02"), nil
+		}
+	}
+	return "", fmt.Errorf("format tanggal tidak valid: %s (gunakan YYYY-MM-DD atau DD-Mon-YYYY)", trimmed)
+}
+
+func (s *banStoringService) GetSummary(tglAwal, tglAkhir, site string) ([]models.BanStoringSummaryItem, error) {
+	now := time.Now()
+	awal, err := normalizeSummaryDate(tglAwal, now)
+	if err != nil {
+		return nil, err
+	}
+	akhir, err := normalizeSummaryDate(tglAkhir, now)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.GetSummary(awal, akhir, strings.TrimSpace(site))
+}
+
+func (s *banStoringService) GetSummaryDetail(tglAwal, tglAkhir, site, ukuran string) ([]models.BanStoringSummaryDetailItem, error) {
+	now := time.Now()
+	awal, err := normalizeSummaryDate(tglAwal, now)
+	if err != nil {
+		return nil, err
+	}
+	akhir, err := normalizeSummaryDate(tglAkhir, now)
+	if err != nil {
+		return nil, err
+	}
+	site = strings.TrimSpace(site)
+	ukuran = strings.TrimSpace(ukuran)
+	if site == "" || ukuran == "" {
+		return nil, fmt.Errorf("site dan ukuran wajib diisi")
+	}
+	return s.repo.GetSummaryDetail(awal, akhir, site, ukuran)
 }
 
 func (s *banStoringService) Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error) {

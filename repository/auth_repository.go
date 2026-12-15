@@ -79,13 +79,13 @@ func (r *authRepository) seedDefaultMenus() {
 		_ = r.db.Create(&whMm).Error
 	}
 
-	// 1c. Pastikan modul BAN Storing ada di menumaster (modul PRJ-CSV)
+	// 1c. Pastikan modul STORING / BAN Storing ada di menumaster (modul PRJ-CSV)
 	var banMm models.MenuMaster
-	if err := r.db.Where("modul = 'PRJ-CSV' AND UPPER(nama) = 'BAN STORING'").First(&banMm).Error; err != nil {
+	if err := r.db.Where("modul = 'PRJ-CSV' AND UPPER(nama) IN ('STORING', 'BAN STORING')").Order("id ASC").First(&banMm).Error; err != nil {
 		now := time.Now()
 		banMm = models.MenuMaster{
 			Modul:   "PRJ-CSV",
-			Nama:    "BAN Storing",
+			Nama:    "STORING",
 			Urut:    "42",
 			Created: &now,
 		}
@@ -147,21 +147,19 @@ func (r *authRepository) seedDefaultMenus() {
 		}
 	}
 
-	// 2b. Pastikan submenu Data Ban Storing tersedia di tabel menu
+	// 2b. Pastikan submenu BAN Storing tersedia di tabel menu
 	if banMm.ID > 0 {
-		var banMenu models.Menu
-		if err := r.db.Where("mm_id = ? AND UPPER(nama) = 'DATA BAN STORING'", banMm.ID).First(&banMenu).Error; err != nil {
-			now := time.Now()
-			banMenu = models.Menu{
-				MmID:    banMm.ID,
-				Nama:    "Data Ban Storing",
-				Url:     "/prj-csv/ban-storing/data",
-				Icon:    "fa-dharmachakra",
-				Urut:    "1",
-				Aktif:   1,
-				Created: &now,
+		banMenus := []models.Menu{
+			{MmID: banMm.ID, Nama: "Data Ban Storing", Url: "/prj-csv/ban-storing/data", Icon: "fa-dharmachakra", Urut: "1", Aktif: 1},
+			{MmID: banMm.ID, Nama: "Summary Ban Storing", Url: "/prj-csv/ban-storing/summary", Icon: "fa-table-list", Urut: "2", Aktif: 1},
+		}
+		for _, bm := range banMenus {
+			var existing models.Menu
+			if err := r.db.Where("url = ? OR (mm_id = ? AND UPPER(nama) = UPPER(?))", bm.Url, banMm.ID, bm.Nama).First(&existing).Error; err != nil {
+				now := time.Now()
+				bm.Created = &now
+				_ = r.db.Create(&bm).Error
 			}
-			_ = r.db.Create(&banMenu).Error
 		}
 	}
 

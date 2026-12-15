@@ -27,9 +27,7 @@ class AppSidebar extends HTMLElement {
   async ensureMenusLoaded() {
     try {
       const cu = JSON.parse(sessionStorage.getItem('current_user') || '{}');
-      if (Array.isArray(cu.menus) && cu.menus.length > 0) {
-        return; // Sudah ada di cache session
-      }
+      // Tetap refresh menu di background agar menu baru dari database langsung muncul
     } catch (e) {}
 
     if (this._fetchingMenus) return;
@@ -150,7 +148,8 @@ class AppSidebar extends HTMLElement {
         {
           title: "BAN STORING",
           submenus: [
-            { id: "data-ban-storing", label: "Data Ban Storing", icon: "fa-dharmachakra", href: "/prj-csv/ban-storing/data", menuId: 25 }
+            { id: "data-ban-storing", label: "Data Ban Storing", icon: "fa-dharmachakra", href: "/prj-csv/ban-storing/data", menuId: 25 },
+            { id: "summary-ban-storing", label: "Summary Ban Storing", icon: "fa-table-list", href: "/prj-csv/ban-storing/summary" }
           ]
         },
         {

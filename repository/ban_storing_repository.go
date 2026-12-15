@@ -17,6 +17,8 @@ type BanStoringRepository interface {
 	GetOptions() (*models.BanStoringOptionsResponse, error)
 	SiteExists(site string) (bool, error)
 	GetLogs(banStoringID uint64) ([]models.BanStoringLog, error)
+	GetSummary(tglAwal, tglAkhir, site string) ([]models.BanStoringSummaryItem, error)
+	GetSummaryDetail(tglAwal, tglAkhir, site, ukuran string) ([]models.BanStoringSummaryDetailItem, error)
 	Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error)
 	Mutasi(id uint64, req *models.BanStoringUpdateRequest, actorName string) (*models.BanStoring, error)
 }
@@ -51,6 +53,7 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 			bs.active_nopol,
 			bs.active_borrowed_at,
 			bs.scrap_reason,
+			COALESCE(bs.inactive, 0) AS inactive,
 			COALESCE((
 				SELECT l.action_type
 				FROM ban_storing_logs l
@@ -80,7 +83,6 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 			)
 		)`
 		args = append(args, trimmedSite, trimmedSite)
-
 	}
 
 	trimmedSearch := strings.TrimSpace(search)
@@ -162,6 +164,9 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 		if ri == 0 && items[i].IsPindahSite != items[j].IsPindahSite {
 			return !items[i].IsPindahSite
 		}
+		if ri == 3 && items[i].Inactive != items[j].Inactive {
+			return items[i].Inactive < items[j].Inactive
+		}
 		return false
 	})
 
@@ -185,6 +190,7 @@ func (r *banStoringRepository) GetOptions() (*models.BanStoringOptionsResponse, 
 	for _, s := range siteRows {
 		sites = append(sites, strings.TrimSpace(s.Site))
 	}
+
 	var skus []models.BanStoringSku
 	if err := r.db.Order("sku ASC, id ASC").Find(&skus).Error; err != nil {
 		return nil, err
@@ -219,6 +225,75 @@ func (r *banStoringRepository) GetLogs(banStoringID uint64) ([]models.BanStoring
 		return nil, err
 	}
 	return logs, nil
+}
+
+func (r *banStoringRepository) GetSummary(tglAwal, tglAkhir, site string) ([]models.BanStoringSummaryItem, error) {
+	items := make([]models.BanStoringSummaryItem, 0)
+	query := `
+		SELECT uk.site, uk.ukuran
+			, IFNULL(mini.stock_end,0) AS stokAwal
+			, IFNULL(dtsum.msk,0) AS masuk, IFNULL(dtsum.klr,0) AS keluar
+			, IFNULL(mini.stock_end,0)+IFNULL(dtsum.msk,0)-IFNULL(dtsum.klr,0) AS stokAkhir
+		FROM (
+			SELECT s.site, u.ukuran, u.id
+			FROM ban_storing_site s
+			CROSS JOIN ban_storing_ukuran u
+			ORDER BY s.id, u.id
+		) AS uk
+		LEFT JOIN (
+			SELECT h.site, h.sku AS ukuran_id, MAX(h.id) AS minid
+			FROM ban_storing_his h
+			WHERE h.tgl < ?
+			GROUP BY h.site, h.sku
+		) AS dt ON uk.id = dt.ukuran_id AND uk.site = dt.site
+		LEFT JOIN (
+			SELECT h.site, h.sku AS ukuran_id, SUM(stock_in) AS msk, SUM(stock_out) AS klr
+			FROM ban_storing_his h
+			WHERE h.tgl BETWEEN ? AND ?
+			GROUP BY h.site, h.sku
+		) AS dtsum ON uk.id = dtsum.ukuran_id AND uk.site = dtsum.site
+		LEFT JOIN ban_storing_his mini ON dt.minid = mini.id
+		WHERE 1=1
+	`
+	args := []interface{}{tglAwal, tglAwal, tglAkhir}
+	trimmedSite := strings.TrimSpace(site)
+	if trimmedSite != "" && strings.ToUpper(trimmedSite) != "ALL" {
+		query += ` AND UPPER(TRIM(COALESCE(uk.site, ''))) = UPPER(?)`
+		args = append(args, trimmedSite)
+	}
+	query += `
+		ORDER BY uk.site, uk.id
+	`
+	if err := r.db.Raw(query, args...).Scan(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (r *banStoringRepository) GetSummaryDetail(tglAwal, tglAkhir, site, ukuran string) ([]models.BanStoringSummaryDetailItem, error) {
+	items := make([]models.BanStoringSummaryDetailItem, 0)
+	query := `
+		SELECT COALESCE(bs.site, '') AS site
+			, DATE_FORMAT(DATE(lg.created_at), '%d-%b-%Y') AS tgl
+			, lg.sn AS stok_sn
+			, CASE WHEN (lg.action_type = 'CREATE_MASUK' OR lg.action_type = 'IN_GUDANG') THEN lg.sn ELSE '' END AS snMasuk
+			, CASE WHEN (lg.action_type = 'OUT_DIPAKAI' OR lg.action_type = 'BUANG_UNAVAILABLE') THEN lg.sn ELSE '' END AS snKeluar
+			, lg.action_type
+			, TRIM(SUBSTRING_INDEX(COALESCE(lg.to_location, ''), ':', -1)) AS noPolisi
+		FROM ban_storing_logs lg
+		LEFT JOIN ban_storing bs ON lg.ban_storing_id = bs.id
+		LEFT JOIN ban_storing_sku sku ON bs.sku = sku.id
+		LEFT JOIN ban_storing_ukuran uk ON sku.ukuran = uk.id
+		WHERE 1
+			AND DATE(lg.created_at) BETWEEN ? AND ?
+			AND bs.site = ?
+			AND uk.ukuran = ?
+		ORDER BY lg.created_at ASC, lg.id ASC
+	`
+	if err := r.db.Raw(query, tglAwal, tglAkhir, site, ukuran).Scan(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func (r *banStoringRepository) Create(req *models.BanStoringCreateRequest, actorName string) (*models.BanStoring, error) {
@@ -277,6 +352,30 @@ func (r *banStoringRepository) Create(req *models.BanStoringCreateRequest, actor
 		}
 
 		now := time.Now()
+		if req.ReplacedBanStoringID > 0 {
+			var oldItem models.BanStoring
+			if err := tx.Where("id = ?", req.ReplacedBanStoringID).First(&oldItem).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errors.New("Data ban yang akan di-replacement tidak ditemukan")
+				}
+				return err
+			}
+			if !strings.EqualFold(oldItem.Statuss, "UNAVAILABLE") {
+				return errors.New("Hanya ban berstatus UNAVAILABLE yang dapat di-replacement")
+			}
+			if oldItem.Inactive != 0 {
+				return errors.New("Ban storing tersebut sudah pernah di-replacement")
+			}
+			if err := tx.Model(&models.BanStoring{}).
+				Where("id = ?", oldItem.ID).
+				Updates(map[string]interface{}{
+					"inactive":   1,
+					"updated_at": now,
+				}).Error; err != nil {
+				return err
+			}
+		}
+
 		createdItem = models.BanStoring{
 			Site:                site,
 			Sn:                  sn,
@@ -288,6 +387,7 @@ func (r *banStoringRepository) Create(req *models.BanStoringCreateRequest, actor
 			CurrentLocationType: "GUDANG",
 			CurrentLocationRef:  "GUDANG",
 			Statuss:             "AVAILABLE",
+			Inactive:            0,
 			CreatedAt:           now,
 			UpdatedAt:           now,
 		}
@@ -354,6 +454,41 @@ func strPtrIfNonEmpty(s string) *string {
 	return &t
 }
 
+var allowedMutasiByLocation = map[string]map[string]bool{
+	"GUDANG": {
+		"OUT_UNIT_STORING":  true,
+		"OUT_PINDAH_SITE":   true,
+		"BUANG_UNAVAILABLE": true,
+	},
+	"SITE_LAIN": {
+		"IN_GUDANG":         true,
+		"OUT_DIPAKAI":       true,
+		"OUT_UNIT_STORING":  true,
+		"OUT_PINDAH_SITE":   true,
+		"BUANG_UNAVAILABLE": true,
+	},
+	"UNIT_STORING": {
+		"IN_GUDANG":       true,
+		"OUT_PINDAH_SITE": true,
+		"OUT_DIPAKAI":     true,
+	},
+	"UNIT_TERPAKAI": {
+		"IN_GUDANG": true,
+	},
+}
+
+func validateMutasiTransition(statuss, currentLocationType, actionType string) error {
+	if strings.EqualFold(strings.TrimSpace(statuss), "UNAVAILABLE") {
+		return errors.New("ban dengan status UNAVAILABLE sudah tidak dapat dimutasi")
+	}
+	currLocType := strings.ToUpper(strings.TrimSpace(currentLocationType))
+	allowedActions, ok := allowedMutasiByLocation[currLocType]
+	if !ok || !allowedActions[actionType] {
+		return fmt.Errorf("aksi %s tidak diizinkan untuk lokasi saat ini (%s)", actionType, currentLocationType)
+	}
+	return nil
+}
+
 func (r *banStoringRepository) Mutasi(id uint64, req *models.BanStoringUpdateRequest, actorName string) (*models.BanStoring, error) {
 	if actorName == "" {
 		actorName = "System"
@@ -389,6 +524,9 @@ func (r *banStoringRepository) Mutasi(id uint64, req *models.BanStoringUpdateReq
 		}
 
 		now := time.Now()
+		if err := validateMutasiTransition(updatedItem.Statuss, updatedItem.CurrentLocationType, req.ActionType); err != nil {
+			return err
+		}
 		fromLoc := fmt.Sprintf("%s: %s", updatedItem.CurrentLocationType, updatedItem.CurrentLocationRef)
 		toLoc := fmt.Sprintf("%s: %s", targetType, targetRef)
 
