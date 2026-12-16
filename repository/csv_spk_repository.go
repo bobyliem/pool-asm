@@ -2,6 +2,7 @@ package repository
 
 import (
 	"asm/models"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -18,11 +19,12 @@ type CsvSpkRepository interface {
 }
 
 type csvSpkRepository struct {
-	db *gorm.DB
+	db   *gorm.DB
+	dbHo *gorm.DB
 }
 
-func NewCsvSpkRepository(db *gorm.DB) CsvSpkRepository {
-	return &csvSpkRepository{db: db}
+func NewCsvSpkRepository(db *gorm.DB, dbHo *gorm.DB) CsvSpkRepository {
+	return &csvSpkRepository{db: db, dbHo: dbHo}
 }
 
 func (r *csvSpkRepository) GetFilterOptions() (*models.CsvSpkFilterOptions, error) {
@@ -122,70 +124,101 @@ func (r *csvSpkRepository) GetSpkPerCust(area, customer, purpose, tglAwal, tglAk
 }
 
 func (r *csvSpkRepository) GetSpkDetail(nopol, tglAwal, tglAkhir string) (*models.CsvSpkDetailResponse, error) {
+	if r.dbHo == nil {
+		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
+	}
+
 	var services []models.CsvSpkDetailItem
 	var spareparts []models.CsvSpkDetailItem
 
-	// 1. Query SERVICE
+	// 1. Query RINCIAN SERVICE (workshop.service_orders + service_order_details)
 	queryService := `
-		SELECT sku, product, qty, unit_price, total_price, service_order AS spk, category, statue
-			, IFNULL(DATE_FORMAT(completed_at, '%d-%b-%Y %H:%i'), '-') AS selesai
-			, IFNULL(DATE_FORMAT(released_at, '%d-%b-%Y %H:%i'), '-') AS tgl_masuk
-			, DATE_FORMAT(completed_at, '%Y-%m-%d') AS raw_close_date
-		FROM imp_service_order so
-		WHERE 1
-			AND so.plate_number = ?
-			AND so.tipe = 'Services'
+		SELECT IFNULL(s.code, '') AS sku
+			, IFNULL(s.name, '') AS product
+			, IFNULL(sod.qty, 0) AS qty
+			, IFNULL(sod.price, 0) AS unit_price
+			, IFNULL(sod.qty * sod.price, 0) AS total_price
+			, IFNULL(so.number, '') AS spk
+			, IFNULL(so.category_value, '') AS category
+			, IFNULL(so.status_value, '') AS statue
+			, IFNULL(DATE_FORMAT(sod.startedAt, '%d-%b-%Y %H:%i'), '-') AS tgl_masuk
+			, IFNULL(DATE_FORMAT(sod.finishedAt, '%d-%b-%Y %H:%i'), '-') AS selesai
+			, DATE_FORMAT(so.completedAt, '%Y-%m-%d') AS raw_close_date
+		FROM workshop.service_orders so
+		LEFT JOIN workshop.service_order_details sod ON so.id = sod.serviceOrderId
+		LEFT JOIN workshop.services s ON sod.serviceId = s.id
+		LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+		WHERE sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
+			AND v.plate_number = ?
 			AND (
-				DATE(so.released_at) BETWEEN ? AND ?
-				OR (DATE(so.completed_at) IS NULL AND DATE(so.released_at) <= ?)
-				OR DATE(so.completed_at) BETWEEN ? AND ?
+				DATE(so.releasedAt) BETWEEN ? AND ?
+				OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= ?)
+				OR DATE(so.completedAt) BETWEEN ? AND ?
 			)
-		ORDER BY so.service_order, so.id
+		ORDER BY so.number, sod.id
 	`
-	if err := r.db.Raw(queryService, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&services).Error; err != nil {
+	if err := r.dbHo.Raw(queryService, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&services).Error; err != nil {
 		return nil, err
 	}
 
-	// 2. Query SPAREPART
+	// 2. Query RINCIAN SPAREPART (workshop.service_orders + service_order_products + fulfillment_items)
 	querySparepart := `
-		SELECT sku, product, qty, unit_price, total_price, service_order AS spk, category, statue
-			, IFNULL(DATE_FORMAT(completed_at, '%d-%b-%Y %H:%i'), '-') AS selesai
-			, IFNULL(DATE_FORMAT(released_at, '%d-%b-%Y %H:%i'), '-') AS tgl_masuk
-			, DATE_FORMAT(completed_at, '%Y-%m-%d') AS raw_close_date
-		FROM imp_service_order so
-		WHERE 1
-			AND so.plate_number = ?
-			AND so.tipe <> 'Services'
+		SELECT IFNULL(p.sku, '') AS sku
+			, IFNULL(p.name, '') AS product
+			, IFNULL(fi.qty, 0) AS qty
+			, IFNULL(sop.averageCost, 0) AS unit_price
+			, IFNULL(fi.qty * sop.averageCost, 0) AS total_price
+			, IFNULL(so.number, '') AS spk
+			, IFNULL(so.category_value, '') AS category
+			, IFNULL(so.status_value, '') AS statue
+			, IFNULL(DATE_FORMAT(sop.createdAt, '%d-%b-%Y %H:%i'), '-') AS tgl_masuk
+			, IFNULL(DATE_FORMAT(fi.updatedAt, '%d-%b-%Y %H:%i'), '-') AS selesai
+			, DATE_FORMAT(so.completedAt, '%Y-%m-%d') AS raw_close_date
+		FROM workshop.service_orders so
+		LEFT JOIN workshop.service_order_products sop ON so.id = sop.serviceOrderId
+		LEFT JOIN workshop.products p ON sop.productId = p.id
+		LEFT JOIN workshop.fulfillment_items fi ON sop.id = fi.serviceOrderProductId
+		LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+		WHERE sop.deletedAt IS NULL AND fi.qty IS NOT NULL
+			AND v.plate_number = ?
 			AND (
-				DATE(so.released_at) BETWEEN ? AND ?
-				OR (DATE(so.completed_at) IS NULL AND DATE(so.released_at) <= ?)
-				OR DATE(so.completed_at) BETWEEN ? AND ?
+				DATE(so.releasedAt) BETWEEN ? AND ?
+				OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= ?)
+				OR DATE(so.completedAt) BETWEEN ? AND ?
 			)
-		ORDER BY so.service_order, so.id
+		ORDER BY so.number, sop.id
 	`
-	if err := r.db.Raw(querySparepart, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&spareparts).Error; err != nil {
+	if err := r.dbHo.Raw(querySparepart, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&spareparts).Error; err != nil {
 		return nil, err
 	}
 
 	// 3. Query NOTES per SPK yang memiliki isi
 	queryNotes := `
-		SELECT service_order AS spk, MAX(last_notes) AS notes
-		FROM imp_service_order so
-		WHERE 1
-			AND so.plate_number = ?
+		SELECT so.number AS spk, MAX(son.notes) AS notes
+		FROM workshop.service_orders so
+		INNER JOIN workshop.vehicles v ON so.vehicleId = v.id
+		INNER JOIN workshop.service_order_notes son ON so.id = son.serviceOrderId
+		INNER JOIN (
+			SELECT serviceOrderId, MAX(createdAt) AS mcreated
+			FROM workshop.service_order_notes
+			GROUP BY serviceOrderId
+		) mx ON son.serviceOrderId = mx.serviceOrderId AND son.createdAt = mx.mcreated
+		WHERE so.deletedAt IS NULL
+			AND so.status_value <> 'Canceled'
+			AND v.plate_number = ?
 			AND (
-				DATE(so.released_at) BETWEEN ? AND ?
-				OR (DATE(so.completed_at) IS NULL AND DATE(so.released_at) <= ?)
-				OR DATE(so.completed_at) BETWEEN ? AND ?
+				DATE(so.releasedAt) BETWEEN ? AND ?
+				OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= ?)
+				OR DATE(so.completedAt) BETWEEN ? AND ?
 			)
-			AND so.last_notes IS NOT NULL
-			AND TRIM(so.last_notes) <> ''
-			AND TRIM(so.last_notes) <> '-'
-		GROUP BY service_order
-		ORDER BY service_order
+			AND son.notes IS NOT NULL
+			AND TRIM(son.notes) <> ''
+			AND TRIM(son.notes) <> '-'
+		GROUP BY so.number
+		ORDER BY so.number
 	`
 	var notes []models.CsvSpkNoteItem
-	_ = r.db.Raw(queryNotes, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&notes).Error
+	_ = r.dbHo.Raw(queryNotes, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&notes).Error
 
 	// 4. Kalkulasi Status SPK (CLOSE, HOLD, OPEN)
 	determineStatus := func(rawCloseDate *string) string {

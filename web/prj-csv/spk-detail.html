@@ -35,7 +35,7 @@
         <div class="flex items-center gap-2 flex-wrap">
           <h1 class="text-lg font-black text-slate-900 tracking-tight" id="titleNopol">Memuat Nopol...</h1>
           <span class="text-[11px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-md font-mono" id="periodBadge">-</span>
-          <span class="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 font-bold px-2 py-0.5 rounded-md font-mono" id="tglMasukBadge">Tgl Masuk: -</span>
+          <span class="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 font-bold px-2 py-0.5 rounded-md font-mono" id="tglMasukBadge">Tgl Mulai: -</span>
         </div>
         <p class="text-[11px] text-slate-500">Crosscheck Rincian Service & Sparepart</p>
       </div>
@@ -242,7 +242,7 @@
             <th class="py-1.5 px-2.5 text-right whitespace-nowrap font-bold">Total Harga</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap font-semibold">No. SPK</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap">Kategori</th>
-            <th class="py-1.5 px-2.5 whitespace-nowrap text-blue-700">Tgl Masuk</th>
+            <th class="py-1.5 px-2.5 whitespace-nowrap text-blue-700">Tgl Mulai</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap text-emerald-700">Tgl Selesai</th>
           </tr>
         </thead>
@@ -283,7 +283,7 @@
             <th class="py-1.5 px-2.5 text-right whitespace-nowrap font-bold">Total Harga</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap font-semibold">No. SPK</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap">Kategori</th>
-            <th class="py-1.5 px-2.5 whitespace-nowrap text-blue-700">Tgl Masuk</th>
+            <th class="py-1.5 px-2.5 whitespace-nowrap text-blue-700">Tgl Mulai</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap text-emerald-700">Tgl Selesai</th>
           </tr>
         </thead>
@@ -425,7 +425,7 @@
 
       const badgeMasuk = document.getElementById('tglMasukBadge');
       if (badgeMasuk) {
-        badgeMasuk.innerText = `Tgl Masuk: ${data.tgl_masuk && data.tgl_masuk !== '-' ? data.tgl_masuk : '-'}`;
+        badgeMasuk.innerText = `Tgl Mulai: ${data.tgl_masuk && data.tgl_masuk !== '-' ? data.tgl_masuk : '-'}`;
       }
 
       // Render Notes per SPK jika ada isinya
@@ -657,7 +657,7 @@
         'Status SPK': r.spk_status || '',
         'Kategori': r.category || '',
         'Status Pengerjaan': r.statue || '',
-        'Tgl Masuk': r.tgl_masuk || '',
+        'Tgl Mulai': r.tgl_masuk || '',
         'Tgl Selesai': r.selesai || ''
       }));
       const wsSvc = XLSX.utils.json_to_sheet(svcRows);
@@ -674,7 +674,7 @@
         'Status SPK': r.spk_status || '',
         'Kategori': r.category || '',
         'Status Pengerjaan': r.statue || '',
-        'Tgl Masuk': r.tgl_masuk || '',
+        'Tgl Mulai': r.tgl_masuk || '',
         'Tgl Selesai': r.selesai || ''
       }));
       const wsPart = XLSX.utils.json_to_sheet(partRows);

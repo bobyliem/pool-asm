@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Modul Komponen Header & Sidebar -->
-  <script src="/web/components/header.js?v=25" defer></script>
+  <script src="/web/components/header.js?v=26" defer></script>
   <script src="/web/components/sidebar.js?v=25" defer></script>
 
   <style>
@@ -103,8 +103,11 @@
                 </div>
                 <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 shrink-0"></i>
                 <input type="date" id="filterTglAwal"
+                  onchange="window.syncFilterDateDisplays && window.syncFilterDateDisplays()"
+                  oninput="window.syncFilterDateDisplays && window.syncFilterDateDisplays()"
                   onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
                   aria-label="Tanggal Awal"
+                  style="opacity: 0;"
                   class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
               </div>
               <div class="relative flex items-center justify-between gap-1 px-2 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-50 cursor-pointer transition">
@@ -114,8 +117,11 @@
                 </div>
                 <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 shrink-0"></i>
                 <input type="date" id="filterTglAkhir"
+                  onchange="window.syncFilterDateDisplays && window.syncFilterDateDisplays()"
+                  oninput="window.syncFilterDateDisplays && window.syncFilterDateDisplays()"
                   onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
                   aria-label="Tanggal Akhir"
+                  style="opacity: 0;"
                   class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
               </div>
             </div>
@@ -283,6 +289,8 @@
 
       document.getElementById('filterTglAwal').value = range.tglAwal;
       document.getElementById('filterTglAkhir').value = range.tglAkhir;
+      if (typeof window.bindFilterDateDisplays === 'function') window.bindFilterDateDisplays();
+      if (typeof window.syncFilterDateDisplays === 'function') window.syncFilterDateDisplays();
     }
 
     async function loadFilterOptions() {

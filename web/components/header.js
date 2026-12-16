@@ -685,4 +685,7 @@ window.bindFilterDateDisplays = function() {
 window.bindFilterDateDisplays();
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', window.bindFilterDateDisplays);
+} else {
+  document.addEventListener('DOMContentLoaded', window.syncFilterDateDisplays);
 }
+window.addEventListener('load', window.bindFilterDateDisplays);
