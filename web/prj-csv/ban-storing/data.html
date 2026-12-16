@@ -75,7 +75,7 @@
           </button>
 
           <!-- Tambah Data (CREATE_MASUK) -->
-          <button onclick="openCreateModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+          <button id="btnOpenCreateModal" onclick="openCreateModal()" class="hidden bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
             <i class="fa-solid fa-plus text-xs"></i>
             <span>Tambah Data</span>
           </button>
@@ -102,7 +102,14 @@
             </div>
             <div class="flex justify-between items-center font-medium text-slate-700">
               <span>Pindah Site</span>
-              <span id="sub_ALL_pindah" class="font-mono font-bold text-rose-600">0</span>
+              <div class="flex items-center gap-2 font-mono">
+                <span class="inline-flex items-center gap-0.5 font-bold text-emerald-600" title="Masuk Site (dari site lain)">
+                  <i class="fa-solid fa-arrow-down text-[9px]"></i><span id="sub_ALL_masuk">0</span>
+                </span>
+                <span class="inline-flex items-center gap-0.5 font-bold text-rose-600" title="Keluar Site (pindah ke site lain)">
+                  <i class="fa-solid fa-arrow-up text-[9px]"></i><span id="sub_ALL_keluar">0</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -117,11 +124,21 @@
           <div class="text-[10px] text-slate-600 space-y-0.5">
             <div class="flex justify-between items-center text-slate-500">
               <span>Di Gudang</span>
-              <span id="sub_AVAILABLE_gudang" class="font-mono font-semibold text-emerald-700">0</span>
+              <span class="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700" title="Di Gudang">
+                <i class="fa-solid fa-house text-[9px] text-emerald-600"></i>
+                <span id="sub_AVAILABLE_gudang">0</span>
+              </span>
             </div>
             <div class="flex justify-between items-center font-medium text-slate-700">
               <span>Pindah Site</span>
-              <span id="sub_AVAILABLE_pindah" class="font-mono font-bold text-rose-600">0</span>
+              <div class="flex items-center gap-2 font-mono">
+                <span class="inline-flex items-center gap-0.5 font-bold text-emerald-600" title="Masuk Site (dari site lain)">
+                  <i class="fa-solid fa-arrow-down text-[9px]"></i><span id="sub_AVAILABLE_masuk">0</span>
+                </span>
+                <span class="inline-flex items-center gap-0.5 font-bold text-rose-600" title="Keluar Site (pindah ke site lain)">
+                  <i class="fa-solid fa-arrow-up text-[9px]"></i><span id="sub_AVAILABLE_keluar">0</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -412,7 +429,7 @@
 
     let allItems = [];
     let activeStatusTab = 'ALL';
-    let activeSubFilter = 'ALL'; // 'ALL' | 'PINDAH_SITE' | ukuran_name
+    let activeSubFilter = 'ALL'; // 'ALL' | 'MASUK_SITE' | 'KELUAR_SITE' | ukuran_name
     let formOptions = {
       sites: [],
       skus: [],
@@ -539,6 +556,9 @@
 
     function onAreaChange(val) {
       sessionStorage.setItem('ban_storing_area', val || 'ALL');
+      if (!val || String(val).toUpperCase() === 'ALL') {
+        updateTambahDataButtonVisibility(0);
+      }
       fetchBanStoringData();
     }
 
@@ -570,41 +590,78 @@
       }
     }
 
+    const unfilteredAreaTotals = {};
+
+    function updateTambahDataButtonVisibility(semuaBanTotal) {
+      const btn = document.getElementById('btnOpenCreateModal');
+      if (!btn) return;
+
+      const selectedArea = (document.getElementById('filterArea')?.value || 'ALL').trim();
+      const isAllArea = selectedArea === '' || selectedArea.toUpperCase() === 'ALL';
+      if (isAllArea) {
+        btn.classList.add('hidden');
+        return;
+      }
+
+      const maxMap = (formOptions && formOptions.site_maxis) ? formOptions.site_maxis : {};
+      const matchedKey = Object.keys(maxMap).find(
+        k => String(k || '').trim().toLowerCase() === selectedArea.toLowerCase()
+      );
+      let maxLimit = null;
+      if (matchedKey !== undefined && maxMap[matchedKey] !== null && maxMap[matchedKey] !== undefined) {
+        const parsed = Number(maxMap[matchedKey]);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          maxLimit = parsed;
+        }
+      }
+
+      const effectiveTotal = (semuaBanTotal !== undefined && semuaBanTotal !== null)
+        ? Number(semuaBanTotal)
+        : Number(unfilteredAreaTotals[selectedArea.toLowerCase()] ?? 0);
+      const shouldHide = maxLimit !== null && effectiveTotal >= maxLimit;
+      btn.classList.toggle('hidden', shouldHide);
+    }
+
     function updateTopStatusCards() {
       const activeItems = allItems.filter(item => Number(item.inactive || 0) === 0);
       const selectedArea = (document.getElementById('filterArea')?.value || 'ALL').trim();
       const isSpecificArea = selectedArea !== '' && selectedArea.toUpperCase() !== 'ALL';
+      const searchVal = (document.getElementById('searchInput')?.value || '').trim();
 
       const semuaBanItems = isSpecificArea
         ? activeItems.filter(item => String(item.site || '').trim().toLowerCase() === selectedArea.toLowerCase())
         : activeItems;
 
       const counts = { ALL: semuaBanItems.length, AVAILABLE: 0, ON_STORING: 0, USED: 0, UNAVAILABLE: 0 };
-      let allPindahCount = 0;
-      let pindahCount = 0;
+      let masukSiteCount = 0;
+      let keluarSiteCount = 0;
       let availGudangCount = 0;
 
       semuaBanItems.forEach(item => {
-        if (item.is_pindah_site) allPindahCount++;
-      });
-
-      activeItems.forEach(item => {
         const st = (item.statuss || '').toUpperCase();
         if (counts[st] !== undefined) counts[st]++;
-        if (item.is_pindah_site) {
-          pindahCount++;
+        if (item.is_pindah_site && !item.is_read_only) {
+          keluarSiteCount++;
         } else if (st === 'AVAILABLE') {
           availGudangCount++;
         }
       });
 
+      activeItems.forEach(item => {
+        if (item.is_pindah_site && item.is_read_only) {
+          masukSiteCount++;
+        }
+      });
+
       document.getElementById('badge_ALL').innerText = counts.ALL;
-      document.getElementById('sub_ALL_normal').innerText = counts.ALL - allPindahCount;
-      document.getElementById('sub_ALL_pindah').innerText = allPindahCount;
+      document.getElementById('sub_ALL_normal').innerText = counts.ALL - keluarSiteCount;
+      document.getElementById('sub_ALL_masuk').innerText = masukSiteCount;
+      document.getElementById('sub_ALL_keluar').innerText = keluarSiteCount;
 
       document.getElementById('badge_AVAILABLE').innerText = counts.AVAILABLE;
       document.getElementById('sub_AVAILABLE_gudang').innerText = availGudangCount;
-      document.getElementById('sub_AVAILABLE_pindah').innerText = pindahCount;
+      document.getElementById('sub_AVAILABLE_masuk').innerText = masukSiteCount;
+      document.getElementById('sub_AVAILABLE_keluar').innerText = keluarSiteCount;
 
       document.getElementById('badge_ON_STORING').innerText = counts.ON_STORING;
       document.getElementById('sub_ON_STORING_count').innerText = counts.ON_STORING;
@@ -614,6 +671,14 @@
 
       document.getElementById('badge_UNAVAILABLE').innerText = counts.UNAVAILABLE;
       document.getElementById('sub_UNAVAILABLE_count').innerText = counts.UNAVAILABLE;
+
+      if (isSpecificArea && searchVal === '') {
+        unfilteredAreaTotals[selectedArea.toLowerCase()] = counts.ALL;
+      }
+      const totalForLimitCheck = isSpecificArea
+        ? (searchVal === '' ? counts.ALL : (unfilteredAreaTotals[selectedArea.toLowerCase()] ?? counts.ALL))
+        : counts.ALL;
+      updateTambahDataButtonVisibility(totalForLimitCheck);
     }
 
     function switchStatusTab(status) {
@@ -639,40 +704,67 @@
       return allItems.filter(item => (item.statuss || '').toUpperCase() === activeStatusTab);
     }
 
+    function isMasukSiteItem(item) {
+      return !!(item && item.is_pindah_site && item.is_read_only);
+    }
+
+    function isKeluarSiteItem(item) {
+      return !!(item && item.is_pindah_site && !item.is_read_only);
+    }
+
     function renderSubFilterPills() {
       const container = document.getElementById('subFilterContainer');
       if (!container) return;
 
       const items = getItemsForStatusTab();
       const ukuranCounts = {};
-      let pindahCount = 0;
+      let masukCount = 0;
+      let keluarCount = 0;
 
       items.forEach(item => {
         const uk = (item.ukuran_name || '').trim() || 'Lainnya';
         ukuranCounts[uk] = (ukuranCounts[uk] || 0) + 1;
-        if (item.is_pindah_site) pindahCount++;
+        if (isMasukSiteItem(item)) masukCount++;
+        else if (isKeluarSiteItem(item)) keluarCount++;
       });
 
-      if (activeSubFilter !== 'ALL' && activeSubFilter !== 'PINDAH_SITE' && !ukuranCounts[activeSubFilter]) {
+      if (activeSubFilter !== 'ALL' && activeSubFilter !== 'MASUK_SITE' && activeSubFilter !== 'KELUAR_SITE' && !ukuranCounts[activeSubFilter]) {
         activeSubFilter = 'ALL';
       }
-      if (activeSubFilter === 'PINDAH_SITE' && pindahCount === 0) {
+      if (activeSubFilter === 'MASUK_SITE' && masukCount === 0) {
+        activeSubFilter = 'ALL';
+      }
+      if (activeSubFilter === 'KELUAR_SITE' && keluarCount === 0) {
         activeSubFilter = 'ALL';
       }
 
-      const mkBtn = (key, label, icon, count, isAlert = false) => {
+      const mkBtn = (key, label, icon, count, variant = 'default') => {
         const isActive = activeSubFilter === key;
-        const btnClass = isActive
-          ? (isAlert ? 'bg-rose-600 text-white shadow-xs' : 'bg-blue-600 text-white shadow-xs')
-          : (isAlert ? 'text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200' : 'text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/80');
-        const badgeClass = isActive
-          ? 'bg-white/20 text-white'
-          : (isAlert ? 'bg-rose-200 text-rose-800' : 'bg-slate-200 text-slate-700');
+        let btnClass, badgeClass, iconClass;
+        if (variant === 'masuk') {
+          btnClass = isActive
+            ? 'bg-emerald-600 text-white shadow-xs'
+            : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200';
+          badgeClass = isActive ? 'bg-white/20 text-white' : 'bg-emerald-200 text-emerald-800';
+          iconClass = isActive ? `${icon} text-white` : `${icon} text-emerald-600`;
+        } else if (variant === 'keluar') {
+          btnClass = isActive
+            ? 'bg-rose-600 text-white shadow-xs'
+            : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200';
+          badgeClass = isActive ? 'bg-white/20 text-white' : 'bg-rose-200 text-rose-800';
+          iconClass = isActive ? `${icon} text-white` : `${icon} text-rose-600`;
+        } else {
+          btnClass = isActive
+            ? 'bg-blue-600 text-white shadow-xs'
+            : 'text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/80';
+          badgeClass = isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700';
+          iconClass = icon;
+        }
 
         return `
           <button onclick="filterBySub('${key.replace(/'/g, "\\'")}')"
                   class="px-3.5 py-1.5 rounded-lg flex items-center gap-2 transition cursor-pointer shrink-0 ${btnClass}">
-            <i class="${icon} text-xs"></i>
+            <i class="${iconClass} text-xs"></i>
             <span>${escHtml(label)}</span>
             <span class="${badgeClass} text-[10px] px-1.5 py-0.5 rounded-full font-bold min-w-[20px] text-center">${count}</span>
           </button>
@@ -686,8 +778,11 @@
         html += mkBtn(uk, uk, 'fa-solid fa-dharmachakra', ukuranCounts[uk]);
       });
 
-      if (pindahCount > 0) {
-        html += mkBtn('PINDAH_SITE', 'Pindah Site', 'fa-solid fa-right-left', pindahCount, true);
+      if (masukCount > 0) {
+        html += mkBtn('MASUK_SITE', 'Masuk Site', 'fa-solid fa-arrow-down', masukCount, 'masuk');
+      }
+      if (keluarCount > 0) {
+        html += mkBtn('KELUAR_SITE', 'Keluar Site', 'fa-solid fa-arrow-up', keluarCount, 'keluar');
       }
 
       container.innerHTML = html;
@@ -713,7 +808,7 @@
           bodyText: 'text-rose-950',
           subText: 'text-rose-800',
           footerBorder: 'border-rose-300',
-          badgeTag: '<span class="ml-1.5 bg-white/25 text-white text-[9px] px-1 rounded">PINDAH SITE</span>'
+          badgeTag: '<span class="ml-1.5 bg-white/25 text-white text-[9px] px-1 rounded inline-flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>KELUAR SITE</span>'
         };
       }
 
@@ -769,7 +864,8 @@
       const tabItems = getItemsForStatusTab();
       const items = tabItems.filter(item => {
         if (activeSubFilter === 'ALL') return true;
-        if (activeSubFilter === 'PINDAH_SITE') return !!item.is_pindah_site;
+        if (activeSubFilter === 'MASUK_SITE') return isMasukSiteItem(item);
+        if (activeSubFilter === 'KELUAR_SITE') return isKeluarSiteItem(item);
         const uk = (item.ukuran_name || '').trim() || 'Lainnya';
         return uk === activeSubFilter;
       });
@@ -777,7 +873,9 @@
       const statusTitle = STATUS_LABELS[activeStatusTab] || activeStatusTab;
       const subTitle = activeSubFilter === 'ALL'
         ? ''
-        : (activeSubFilter === 'PINDAH_SITE' ? ' - Pindah Site' : ` - ${activeSubFilter}`);
+        : (activeSubFilter === 'MASUK_SITE'
+            ? ' - Masuk Site'
+            : (activeSubFilter === 'KELUAR_SITE' ? ' - Keluar Site' : ` - ${activeSubFilter}`));
 
       if (items.length === 0) {
         container.innerHTML = `
@@ -811,7 +909,7 @@
         const velgText = item.velg_name || '-';
 
         const badgeTag = item.is_read_only
-          ? `<span class="ml-1.5 bg-white/25 text-white text-[9px] px-1 rounded">DARI ${escHtml((item.site || '').toUpperCase())}</span>`
+          ? `<span class="ml-1.5 bg-white/90 text-emerald-700 text-[9px] px-1 rounded font-bold inline-flex items-center gap-0.5"><i class="fa-solid fa-arrow-down text-[8px]"></i>DARI ${escHtml((item.site || '').toUpperCase())}</span>`
           : theme.badgeTag;
 
         const isUnavailable = String(item.statuss || '').toUpperCase() === 'UNAVAILABLE';
@@ -975,8 +1073,15 @@
           createSiteEl.disabled = false;
           createSiteEl.classList.remove(...disabledClasses);
           if (createSiteEl.options.length > 0) {
+            const activeArea = (document.getElementById('filterArea')?.value || '').trim();
+            const isSpecific = activeArea !== '' && activeArea.toUpperCase() !== 'ALL';
+            const matchedAreaOpt = isSpecific
+              ? Array.from(createSiteEl.options).find(o => o.value.toLowerCase() === activeArea.toLowerCase())
+              : null;
             const hasCicangkal = Array.from(createSiteEl.options).some(o => o.value === 'Cicangkal');
-            createSiteEl.value = hasCicangkal ? 'Cicangkal' : createSiteEl.options[0].value;
+            createSiteEl.value = matchedAreaOpt
+              ? matchedAreaOpt.value
+              : (hasCicangkal ? 'Cicangkal' : createSiteEl.options[0].value);
           }
         }
         if (createVelgEl) {

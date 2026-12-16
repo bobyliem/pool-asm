@@ -6,6 +6,7 @@ import "time"
 type BanStoringSite struct {
 	ID      int        `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
 	Site    string     `gorm:"column:site" json:"site"`
+	Maxi    *int       `gorm:"column:maxi" json:"maxi"`
 	Created *time.Time `gorm:"column:created" json:"created"`
 }
 
@@ -127,6 +128,7 @@ type BanStoringCardItem struct {
 // Options dropdown untuk form Create & Update
 type BanStoringOptionsResponse struct {
 	Sites       []string           `json:"sites"`
+	SiteMaxis   map[string]*int    `json:"site_maxis"`
 	Skus        []BanStoringSku    `json:"skus"`
 	Ukurans     []BanStoringUkuran `json:"ukurans"`
 	Velgs       []BanStoringVelg   `json:"velgs"`

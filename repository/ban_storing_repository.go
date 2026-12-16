@@ -187,8 +187,11 @@ func (r *banStoringRepository) GetOptions() (*models.BanStoringOptionsResponse, 
 		return nil, err
 	}
 	sites := make([]string, 0, len(siteRows))
+	siteMaxis := make(map[string]*int, len(siteRows))
 	for _, s := range siteRows {
-		sites = append(sites, strings.TrimSpace(s.Site))
+		trimmed := strings.TrimSpace(s.Site)
+		sites = append(sites, trimmed)
+		siteMaxis[trimmed] = s.Maxi
 	}
 
 	var skus []models.BanStoringSku
@@ -208,6 +211,7 @@ func (r *banStoringRepository) GetOptions() (*models.BanStoringOptionsResponse, 
 
 	return &models.BanStoringOptionsResponse{
 		Sites:       sites,
+		SiteMaxis:   siteMaxis,
 		Skus:        skus,
 		Ukurans:     ukurans,
 		Velgs:       velgs,
@@ -241,16 +245,16 @@ func (r *banStoringRepository) GetSummary(tglAwal, tglAkhir, site string) ([]mod
 			ORDER BY s.id, u.id
 		) AS uk
 		LEFT JOIN (
-			SELECT h.site, h.sku AS ukuran_id, MAX(h.id) AS minid
+			SELECT h.site, h.ukuran_id, MAX(h.id) AS minid
 			FROM ban_storing_his h
 			WHERE h.tgl < ?
-			GROUP BY h.site, h.sku
+			GROUP BY h.site, h.ukuran_id
 		) AS dt ON uk.id = dt.ukuran_id AND uk.site = dt.site
 		LEFT JOIN (
-			SELECT h.site, h.sku AS ukuran_id, SUM(stock_in) AS msk, SUM(stock_out) AS klr
+			SELECT h.site, h.ukuran_id, SUM(stock_in) AS msk, SUM(stock_out) AS klr
 			FROM ban_storing_his h
 			WHERE h.tgl BETWEEN ? AND ?
-			GROUP BY h.site, h.sku
+			GROUP BY h.site, h.ukuran_id
 		) AS dtsum ON uk.id = dtsum.ukuran_id AND uk.site = dtsum.site
 		LEFT JOIN ban_storing_his mini ON dt.minid = mini.id
 		WHERE 1=1
