@@ -56,7 +56,7 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 		stats[p] = models.CsvCategoryStat{Purpose: p}
 	}
 
-	// Query Summary Stats (Last Day & Today per Kategori dari imp_visitor)
+	// Query Summary Stats (Last Day & Today per Kategori dari imp_visitor + override category SPK)
 	queryStats := `
 		SELECT purpose
 			, SUM(last_in) AS last_in
@@ -66,16 +66,36 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 			, SUM(today_out) AS today_out
 			, SUM(today_idle) AS today_idle
 		FROM(
-			SELECT v.purpose
-				, CASE WHEN DATE(entrydate) <> CURDATE() THEN 1 ELSE 0 END AS last_in
-				, CASE WHEN DATE(entrydate) <> CURDATE() AND LENGTH(exitdate) > 0 THEN 1 ELSE 0 END AS last_out
-				, CASE WHEN DATE(entrydate) <> CURDATE() AND LENGTH(exitdate) = 0 THEN 1 ELSE 0 END AS last_idle
-				, CASE WHEN DATE(entrydate) = CURDATE() THEN 1 ELSE 0 END AS today_in
-				, CASE WHEN DATE(entrydate) = CURDATE() AND LENGTH(exitdate) > 0 THEN 1 ELSE 0 END AS today_out
-				, CASE WHEN DATE(entrydate) = CURDATE() AND LENGTH(exitdate) = 0 THEN 1 ELSE 0 END AS today_idle
+			SELECT CASE
+					WHEN v.purpose = 'Standby' AND wo.note = 'Selesai' THEN v.purpose
+					ELSE IFNULL(wo.category, v.purpose)
+				END AS purpose
+				, CASE WHEN DATE(v.entrydate) <> CURDATE() THEN 1 ELSE 0 END AS last_in
+				, CASE WHEN DATE(v.entrydate) <> CURDATE() AND LENGTH(v.exitdate) > 0 THEN 1 ELSE 0 END AS last_out
+				, CASE WHEN DATE(v.entrydate) <> CURDATE() AND LENGTH(v.exitdate) = 0 THEN 1 ELSE 0 END AS last_idle
+				, CASE WHEN DATE(v.entrydate) = CURDATE() THEN 1 ELSE 0 END AS today_in
+				, CASE WHEN DATE(v.entrydate) = CURDATE() AND LENGTH(v.exitdate) > 0 THEN 1 ELSE 0 END AS today_out
+				, CASE WHEN DATE(v.entrydate) = CURDATE() AND LENGTH(v.exitdate) = 0 THEN 1 ELSE 0 END AS today_idle
 			FROM imp_visitor v
+			LEFT JOIN(
+				SELECT visitor_id
+					, CASE
+						WHEN SUM(IFNULL(progress, 0)) <> SUM(IFNULL(tkerja, 0)) THEN 'OnProgress'
+						WHEN SUM(IFNULL(progress, 0)) = SUM(IFNULL(tkerja, 0)) THEN 'Selesai'
+					END AS note
+					, MAX(NULLIF(category, '')) AS category
+				FROM(
+					SELECT visitor_id
+						, 1 AS tkerja
+						, CASE WHEN LENGTH(IFNULL(completed_at, '')) = 0 THEN 0 ELSE 1 END AS progress
+						, category
+					FROM imp_service_order
+				) AS so_dt
+				GROUP BY visitor_id
+			) AS wo ON v.visitor_id = wo.visitor_id
 			WHERE (DATE(v.entrydate) = CURDATE() OR LENGTH(v.exitdate) = 0 OR DATE(v.exitdate) = CURDATE())
 				AND (? = '' OR ? = 'ALL' OR ? = 'Semua Area' OR v.sitename = ?)
+				AND v.purpose IN ('Perbaikan', 'Asuransi', 'Standby', 'Bongkar Muat', 'Tunggu DO')
 		) AS dt
 		GROUP BY purpose
 	`
@@ -108,7 +128,7 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 				ELSE IFNULL(wo.note, 'Antrian')
 			END AS note
 			, CASE 
-				WHEN DATEDIFF(CURDATE(), DATE(v.entrydate)) > 0 AND LENGTH(v.exitdate) = 0 THEN CONCAT('[', DATEDIFF(CURDATE(), DATE(v.entrydate)), ' day/s late]')
+				WHEN DATEDIFF(CURDATE(), DATE(v.entrydate)) > 0 AND LENGTH(v.exitdate) = 0 AND IFNULL(wo.note, '') <> 'Selesai' THEN CONCAT('[', DATEDIFF(CURDATE(), DATE(v.entrydate)), ' day/s late]')
 				WHEN LENGTH(v.exitdate) > 0 AND v.purpose = 'Bongkar Muat' THEN
 					CASE 
 						WHEN LOWER(IFNULL(v.information,'')) LIKE '%bongkar%' OR LOWER(IFNULL(v.information,'')) LIKE '%bomgkar%' OR LOWER(IFNULL(v.information,'')) LIKE '%bonhkar%' THEN 'Selesai Bongkar'
@@ -120,19 +140,24 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 			END AS notelate
 			, CASE WHEN LENGTH(v.exitdate) > 0 THEN '' ELSE IFNULL(wo.catt, '') END AS catt
 			, DATE_FORMAT(v.exitdate, '%d-%b-%y %H:%i')AS exitdate
-			, v.purpose
+			, CASE
+				WHEN v.purpose = 'Standby' AND wo.note = 'Selesai' THEN v.purpose
+				ELSE IFNULL(wo.category, v.purpose)
+			END AS purpose
 			, CASE WHEN DATE(v.entrydate) <> CURDATE() THEN 1 ELSE 0 END AS is_not_today
 		FROM imp_visitor v
 		LEFT JOIN(
-			SELECT visitor_id, MAX(last_notes) AS catt, SUM(IFNULL(completed_at,0)) AS krj, tkerja
+			SELECT visitor_id, MAX(last_notes) AS catt, SUM(IFNULL(completed_at,0)) AS krj, SUM(IFNULL(tkerja,0)) AS tkerja
 				, CASE 
-					WHEN SUM(IFNULL(completed_at,0)) <> tkerja THEN 'OnProgress'
-					WHEN SUM(IFNULL(completed_at,0)) = tkerja THEN 'Finished'
+					WHEN SUM(IFNULL(progress, 0)) <> SUM(IFNULL(tkerja, 0)) THEN 'OnProgress'
+					WHEN SUM(IFNULL(progress, 0)) = SUM(IFNULL(tkerja, 0)) THEN 'Selesai'
 				END AS note
+				, MAX(NULLIF(category, '')) AS category
 			FROM(
 				SELECT visitor_id, released_at, completed_at, 1 AS tkerja
 					, CASE WHEN LENGTH(IFNULL(completed_at,'')) = 0 THEN 0 ELSE 1 END AS progress
 					, last_notes
+					, category
 				FROM imp_service_order
 			) AS dt
 			GROUP BY visitor_id
