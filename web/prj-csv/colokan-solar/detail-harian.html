@@ -14,7 +14,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Modul Komponen Header & Sidebar -->
-  <script src="/web/components/header.js?v=24" defer></script>
+  <script src="/web/components/header.js?v=25" defer></script>
   <script src="/web/components/sidebar.js?v=25" defer></script>
 
   <style>
@@ -153,11 +153,23 @@
             <div class="flex items-center gap-1.5 bg-slate-200 border border-slate-400 rounded-lg px-2.5 py-1 shadow-inner">
               <i class="fa-regular fa-calendar-days text-slate-700 text-xs"></i>
               <span class="text-[11px] font-bold text-slate-700">Periode:</span>
-              <input type="date" id="filterTglAwal" onchange="saveDateSession()"
-                class="bg-slate-100 hover:bg-white focus:bg-white text-slate-900 font-bold px-2 py-0.5 rounded border border-slate-400 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer transition">
+              <div class="relative flex items-center gap-1.5 bg-slate-100 hover:bg-white text-slate-900 font-bold px-2 py-0.5 rounded border border-slate-400 text-xs cursor-pointer transition">
+                <span id="filterTglAwalDisplay" class="whitespace-nowrap select-none">-</span>
+                <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+                <input type="date" id="filterTglAwal" onchange="saveDateSession()"
+                  onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                  aria-label="Tanggal Awal"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+              </div>
               <span class="text-slate-600 font-extrabold text-[11px]">s/d</span>
-              <input type="date" id="filterTglAkhir" onchange="saveDateSession()"
-                class="bg-slate-100 hover:bg-white focus:bg-white text-slate-900 font-bold px-2 py-0.5 rounded border border-slate-400 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer transition">
+              <div class="relative flex items-center gap-1.5 bg-slate-100 hover:bg-white text-slate-900 font-bold px-2 py-0.5 rounded border border-slate-400 text-xs cursor-pointer transition">
+                <span id="filterTglAkhirDisplay" class="whitespace-nowrap select-none">-</span>
+                <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+                <input type="date" id="filterTglAkhir" onchange="saveDateSession()"
+                  onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                  aria-label="Tanggal Akhir"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+              </div>
             </div>
 
             <!-- Unit Dropdown -->

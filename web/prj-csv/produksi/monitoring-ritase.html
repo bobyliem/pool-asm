@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Modul Komponen Header & Sidebar -->
-  <script src="/web/components/header.js?v=24" defer></script>
+  <script src="/web/components/header.js?v=25" defer></script>
   <script src="/web/components/sidebar.js?v=25" defer></script>
 
   <style>
@@ -69,9 +69,29 @@
         <!-- Center: Inline Date Filter & Quick Buttons -->
         <form id="filterForm" onsubmit="event.preventDefault(); applyFilter();" class="flex flex-wrap items-center gap-1.5 text-xs">
           <div class="flex items-center gap-1">
-            <input type="date" id="filterTglAwal" class="px-2 py-1 border border-slate-300 rounded-lg text-[11px] text-slate-800 bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer w-[125px]">
+            <div class="relative flex items-center justify-between gap-1.5 px-2 py-1 border border-slate-300 rounded-lg bg-white hover:bg-slate-50 cursor-pointer transition">
+              <div class="flex items-center gap-1">
+                <i class="fa-regular fa-calendar-days text-slate-500 text-[10px] shrink-0"></i>
+                <span id="filterTglAwalDisplay" class="font-semibold text-slate-800 text-[11px] whitespace-nowrap select-none">-</span>
+              </div>
+              <i class="fa-solid fa-chevron-down text-[8.5px] text-slate-400 shrink-0"></i>
+              <input type="date" id="filterTglAwal"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Awal"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            </div>
             <span class="text-slate-400 font-bold text-[10px]">s/d</span>
-            <input type="date" id="filterTglAkhir" class="px-2 py-1 border border-slate-300 rounded-lg text-[11px] text-slate-800 bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer w-[125px]">
+            <div class="relative flex items-center justify-between gap-1.5 px-2 py-1 border border-slate-300 rounded-lg bg-white hover:bg-slate-50 cursor-pointer transition">
+              <div class="flex items-center gap-1">
+                <i class="fa-regular fa-calendar-days text-slate-500 text-[10px] shrink-0"></i>
+                <span id="filterTglAkhirDisplay" class="font-semibold text-slate-800 text-[11px] whitespace-nowrap select-none">-</span>
+              </div>
+              <i class="fa-solid fa-chevron-down text-[8.5px] text-slate-400 shrink-0"></i>
+              <input type="date" id="filterTglAkhir"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Akhir"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            </div>
           </div>
           <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] px-3 py-1 rounded-lg shadow-xs flex items-center gap-1 transition cursor-pointer">
             <i class="fa-solid fa-magnifying-glass text-[9.5px]"></i> Tampilkan

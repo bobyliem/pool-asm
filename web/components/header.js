@@ -623,3 +623,66 @@ window.initNavWhatsAppStatus = function() {
 if (!customElements.get('app-header')) {
   customElements.define('app-header', AppHeader);
 }
+
+// ==========================================
+// UNIFIED FILTER DATE DISPLAY ("31-Dec-2026")
+// ==========================================
+window.formatFilterDateDisplay = function(tglStr) {
+  if (!tglStr) return '-';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const clean = String(tglStr).substring(0, 10);
+  const parts = clean.split('-');
+  if (parts.length !== 3) return tglStr;
+  const monthIdx = parseInt(parts[1], 10) - 1;
+  const day = parseInt(parts[2], 10);
+  if (isNaN(day) || !months[monthIdx]) return tglStr;
+  return `${String(day).padStart(2, '0')}-${months[monthIdx]}-${parts[0]}`;
+};
+
+window.syncFilterDateDisplays = function() {
+  [['filterTglAwal', 'filterTglAwalDisplay'], ['filterTglAkhir', 'filterTglAkhirDisplay']].forEach(([inputId, dispId]) => {
+    const inp = document.getElementById(inputId);
+    const disp = document.getElementById(dispId);
+    if (inp && disp) {
+      disp.textContent = window.formatFilterDateDisplay(inp.value);
+    }
+  });
+};
+
+window.bindFilterDateDisplays = function() {
+  const valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  [['filterTglAwal', 'filterTglAwalDisplay'], ['filterTglAkhir', 'filterTglAkhirDisplay']].forEach(([inputId, dispId]) => {
+    const inp = document.getElementById(inputId);
+    const disp = document.getElementById(dispId);
+    if (!inp || !disp) return;
+
+    const update = () => {
+      disp.textContent = window.formatFilterDateDisplay(inp.value);
+    };
+
+    if (!inp.dataset.dateDisplayBound) {
+      inp.dataset.dateDisplayBound = '1';
+      inp.addEventListener('change', update);
+      inp.addEventListener('input', update);
+
+      if (valueDesc && valueDesc.get && valueDesc.set) {
+        Object.defineProperty(inp, 'value', {
+          configurable: true,
+          get() {
+            return valueDesc.get.call(this);
+          },
+          set(v) {
+            valueDesc.set.call(this, v);
+            update();
+          }
+        });
+      }
+    }
+    update();
+  });
+};
+
+window.bindFilterDateDisplays();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', window.bindFilterDateDisplays);
+}
