@@ -175,7 +175,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 	csvSyncHandler := handler.NewCsvSyncHandler(csvSyncSvc)
 
 	if dbCsv != nil {
-		csvRepo := repository.NewCsvDashboardRepository(dbCsv)
+		csvRepo := repository.NewCsvDashboardRepository(dbCsv, dbHo)
 		csvSvc := service.NewCsvDashboardService(csvRepo)
 		csvHandler = handler.NewCsvDashboardHandler(csvSvc)
 

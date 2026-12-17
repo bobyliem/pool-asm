@@ -12,11 +12,12 @@ type CsvDashboardRepository interface {
 }
 
 type csvDashboardRepository struct {
-	db *gorm.DB
+	db   *gorm.DB
+	dbHo *gorm.DB
 }
 
-func NewCsvDashboardRepository(db *gorm.DB) CsvDashboardRepository {
-	return &csvDashboardRepository{db: db}
+func NewCsvDashboardRepository(db *gorm.DB, dbHo *gorm.DB) CsvDashboardRepository {
+	return &csvDashboardRepository{db: db, dbHo: dbHo}
 }
 
 func (r *csvDashboardRepository) GetVisitorSummary() (*models.DashboardVisitorSummary, error) {
@@ -179,46 +180,108 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 		categories[p] = append(categories[p], item)
 	}
 
-	// Query Khusus Kategori Storing dari imp_service_order
-	queryStoring := `
-		SELECT sitename, nopol, nopol AS no_pol, tipe, cust_code, driver, category
-			, DATE_FORMAT(released_at_raw, '%d-%b-%y %H:%i') AS tglmasuk
-			, DATE_FORMAT(released_at_raw, '%Y-%m-%d') AS tgl_masuk
-			, '' AS information
-			, CASE WHEN SUM(tkerja) <> SUM(fkerja) THEN 'OnProgress' ELSE 'Finished' END AS note
-			, CASE 
-				WHEN DATEDIFF(CURDATE(), DATE(released_at_raw)) > 0 AND LENGTH(IFNULL(exitdate_raw,'')) = 0 THEN CONCAT('[', DATEDIFF(CURDATE(), DATE(released_at_raw)), ' day/s late]')
-				WHEN LENGTH(IFNULL(exitdate_raw,'')) > 0 THEN 'Selesai'
-				ELSE IFNULL(MAX(last_notes), 'Antrian')
-			END AS notelate
-			, CASE 
-				WHEN LENGTH(IFNULL(exitdate_raw,'')) > 0 THEN '' 
-				ELSE IFNULL(MAX(last_notes), '') 
-			END AS catt
-			, DATE_FORMAT(exitdate_raw, '%d-%b-%y %H:%i') AS exitdate
-			, 'Storing' AS purpose, CASE WHEN DATE(released_at_raw) <> CURDATE() THEN 1 ELSE 0 END AS is_not_today
-		FROM(
-			SELECT service_order AS spk, site AS sitename, plate_number AS nopol, customer_code AS cust_code
-				, '-' AS driver, category, released_at AS released_at_raw
-				, IFNULL(NULLIF(vehicle_type, ''), 'CDD') AS tipe
-				, 1 AS tkerja, CASE WHEN LENGTH(IFNULL(completed_at,'')) > 0 THEN 1 ELSE 0 END AS fkerja
-				, last_notes, completed_at AS exitdate_raw, 'Storing' AS purpose
-			FROM imp_service_order
-			WHERE statue <> 'Canceled'
-				AND (
-					DATE(released_at) = CURDATE()
-					OR LENGTH(IFNULL(DATE(completed_at),'')) < 1
-				)
-				AND LENGTH(IFNULL(visitor_id,'')) = 0
-				AND category = 'Storing'
-				AND (? = '' OR ? = 'ALL' OR ? = 'Semua Area' OR site = ?)
-			ORDER BY released_at DESC
-		) AS dt
-		GROUP BY spk, nopol, sitename, cust_code, driver, category, released_at_raw, exitdate_raw, tipe
-		ORDER BY DATE(exitdate_raw), note, released_at_raw ASC
-	`
+	// Query Khusus Kategori Storing: langsung dari workshop.service_orders (dbHo), fallback ke imp_service_order (dbCsv) jika dbHo nil
 	var storingItems []models.CsvVisitorCategoryItem
-	if err := r.db.Raw(queryStoring, area, area, area, area).Scan(&storingItems).Error; err == nil {
+	var storingErr error
+	if r.dbHo != nil {
+		queryStoringHo := `
+			SELECT IFNULL(s.name, '-') AS sitename
+				, IFNULL(v.plate_number, '-') AS nopol
+				, IFNULL(v.plate_number, '-') AS no_pol
+				, IFNULL(v.type_value, '') AS tipe
+				, IFNULL(c.code, '-') AS cust_code
+				, '-' AS driver
+				, 'Storing' AS category
+				, IFNULL(DATE_FORMAT(so.createdAt, '%d-%b-%y %H:%i'), '-') AS tglmasuk
+				, IFNULL(DATE_FORMAT(so.createdAt, '%Y-%m-%d'), '') AS tgl_masuk
+				, '' AS information
+				, CASE
+					WHEN so.status_value = 'Menunggu Release' OR so.status_value = 'Menunggu Penugasan' THEN 'Antrian'
+					WHEN so.status_value = 'Dalam Pengerjaan' THEN 'OnProgress'
+					WHEN so.status_value = 'Completed' THEN 'Selesai'
+					ELSE ''
+				END AS note
+				, CASE
+					WHEN so.completedAt IS NOT NULL THEN 'Selesai'
+					WHEN DATE(so.createdAt) <> CURDATE() THEN CONCAT('[', DATEDIFF(CURDATE(), DATE(so.createdAt)), ' day/s late]')
+					ELSE ''
+				END AS notelate
+				, IFNULL(note.notes, '') AS catt
+				, DATE_FORMAT(so.completedAt, '%d-%b-%y %H:%i') AS exitdate
+				, 'Storing' AS purpose
+				, CASE WHEN DATE(so.createdAt) = CURDATE() THEN 0 ELSE 1 END AS is_not_today
+			FROM workshop.service_orders so
+			LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+			LEFT JOIN workshop.sites s ON so.siteId = s.id
+			LEFT JOIN workshop.customers c ON so.customerId = c.id
+			LEFT JOIN (
+				SELECT a.serviceOrderId, MAX(a.notes) AS notes
+				FROM (
+					SELECT serviceOrderId, MAX(createdAt) AS tgl
+					FROM workshop.service_order_notes
+					GROUP BY serviceOrderId
+				) AS dt
+				LEFT JOIN workshop.service_order_notes a ON dt.serviceOrderId = a.serviceOrderId AND dt.tgl = a.createdAt
+				GROUP BY a.serviceOrderId
+			) AS note ON so.id = note.serviceOrderId
+			WHERE 1
+				AND so.category_value = 'Storing'
+				AND (? = '' OR ? = 'ALL' OR ? = 'Semua Area' OR s.name = ?)
+				AND so.deletedAt IS NULL
+				AND ((
+					so.status_value <> 'Canceled'
+					AND (
+						DATE(so.releasedAt) = CURDATE()
+						OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= CURDATE())
+						OR DATE(so.completedAt) = CURDATE()
+					)
+				) OR (
+					so.status_value = 'Menunggu Release'
+				))
+			ORDER BY so.status_value DESC, so.createdAt DESC
+		`
+		storingErr = r.dbHo.Raw(queryStoringHo, area, area, area, area).Scan(&storingItems).Error
+	} else {
+		queryStoringCsv := `
+			SELECT sitename, nopol, nopol AS no_pol, tipe, cust_code, driver, category
+				, DATE_FORMAT(released_at_raw, '%d-%b-%y %H:%i') AS tglmasuk
+				, DATE_FORMAT(released_at_raw, '%Y-%m-%d') AS tgl_masuk
+				, '' AS information
+				, CASE WHEN SUM(tkerja) <> SUM(fkerja) THEN 'OnProgress' ELSE 'Finished' END AS note
+				, CASE 
+					WHEN DATEDIFF(CURDATE(), DATE(released_at_raw)) > 0 AND LENGTH(IFNULL(exitdate_raw,'')) = 0 THEN CONCAT('[', DATEDIFF(CURDATE(), DATE(released_at_raw)), ' day/s late]')
+					WHEN LENGTH(IFNULL(exitdate_raw,'')) > 0 THEN 'Selesai'
+					ELSE IFNULL(MAX(last_notes), 'Antrian')
+				END AS notelate
+				, CASE 
+					WHEN LENGTH(IFNULL(exitdate_raw,'')) > 0 THEN '' 
+					ELSE IFNULL(MAX(last_notes), '') 
+				END AS catt
+				, DATE_FORMAT(exitdate_raw, '%d-%b-%y %H:%i') AS exitdate
+				, 'Storing' AS purpose, CASE WHEN DATE(released_at_raw) <> CURDATE() THEN 1 ELSE 0 END AS is_not_today
+			FROM(
+				SELECT service_order AS spk, site AS sitename, plate_number AS nopol, customer_code AS cust_code
+					, '-' AS driver, category, released_at AS released_at_raw
+					, IFNULL(NULLIF(vehicle_type, ''), 'CDD') AS tipe
+					, 1 AS tkerja, CASE WHEN LENGTH(IFNULL(completed_at,'')) > 0 THEN 1 ELSE 0 END AS fkerja
+					, last_notes, completed_at AS exitdate_raw, 'Storing' AS purpose
+				FROM imp_service_order
+				WHERE statue <> 'Canceled'
+					AND (
+						DATE(released_at) = CURDATE()
+						OR LENGTH(IFNULL(DATE(completed_at),'')) < 1
+					)
+					AND LENGTH(IFNULL(visitor_id,'')) = 0
+					AND category = 'Storing'
+					AND (? = '' OR ? = 'ALL' OR ? = 'Semua Area' OR site = ?)
+				ORDER BY released_at DESC
+			) AS dt
+			GROUP BY spk, nopol, sitename, cust_code, driver, category, released_at_raw, exitdate_raw, tipe
+			ORDER BY DATE(exitdate_raw), note, released_at_raw ASC
+		`
+		storingErr = r.db.Raw(queryStoringCsv, area, area, area, area).Scan(&storingItems).Error
+	}
+	if storingErr == nil {
 		for _, item := range storingItems {
 			counts["Storing"]++
 			categories["Storing"] = append(categories["Storing"], item)
