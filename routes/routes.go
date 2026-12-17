@@ -86,6 +86,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.StaticFile("/prj-csv/resume-per-kategori/detail", "./web/prj-csv/resume-per-kategori-detail.html")
 		pages.StaticFile("/prj-csv/resume-per-kategori-detail", "./web/prj-csv/resume-per-kategori-detail.html")
 		pages.StaticFile("/prj-csv/spk-detail", "./web/prj-csv/spk-detail.html")
+		pages.StaticFile("/prj-csv/performance-mekanik", "./web/prj-csv/performance-mekanik.html")
 		pages.StaticFile("/prj-csv/produksi/resume-per-hari", "./web/prj-csv/produksi/resume-per-hari.html")
 		pages.StaticFile("/prj-csv/resume-per-hari", "./web/prj-csv/produksi/resume-per-hari.html")
 		pages.StaticFile("/prj-csv/produksi/summary-per-driver", "./web/prj-csv/produksi/summary-per-driver.html")
@@ -137,22 +138,26 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 	var operationHandler *handler.OperationHandler
 	var spkHandler *handler.SpkHandler
 	var warehouseHandler *handler.WarehouseHandler
+	var perfMekanikHandler *handler.PerformanceMekanikHandler
 
 	if dbHo != nil {
 		hoDashboardRepo := repository.NewDashboardRepository(dbHo)
 		operationRepo := repository.NewOperationRepository(dbHo)
 		spkRepo := repository.NewSpkRepository(dbHo)
 		warehouseRepo := repository.NewWarehouseRepository(dbHo)
+		perfMekanikRepo := repository.NewPerformanceMekanikRepository(dbHo)
 
 		hoDashboardSvc := service.NewDashboardService(hoDashboardRepo)
 		operationSvc := service.NewOperationService(operationRepo)
 		spkSvc := service.NewSpkService(spkRepo)
 		warehouseSvc := service.NewWarehouseService(warehouseRepo)
+		perfMekanikSvc := service.NewPerformanceMekanikService(perfMekanikRepo)
 
 		hoDashboardHandler = handler.NewHoDashboardHandler(hoDashboardSvc)
 		operationHandler = handler.NewOperationHandler(operationSvc)
 		spkHandler = handler.NewSpkHandler(spkSvc)
 		warehouseHandler = handler.NewWarehouseHandler(warehouseSvc)
+		perfMekanikHandler = handler.NewPerformanceMekanikHandler(perfMekanikSvc)
 	}
 
 	// CSV Project Handlers
@@ -252,6 +257,18 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 			api.GET("/csv/reports/resume-per-kategori", csvSpkHandler.GetResumePerKategori)
 			api.GET("/csv/reports/resume-per-kategori/detail", csvSpkHandler.GetResumeKategoriDetail)
 			api.GET("/csv/reports/spk-detail", csvSpkHandler.GetSpkDetail)
+		}
+
+		if perfMekanikHandler != nil {
+			api.GET("/csv/reports/performance-mekanik", perfMekanikHandler.GetSummary)
+			api.GET("/csv/reports/performance-mekanik/detail", perfMekanikHandler.GetDetail)
+		} else {
+			api.GET("/csv/reports/performance-mekanik", func(c *gin.Context) {
+				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
+			})
+			api.GET("/csv/reports/performance-mekanik/detail", func(c *gin.Context) {
+				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
+			})
 		}
 
 		if produksiHandler != nil {

@@ -115,7 +115,8 @@ class AppSidebar extends HTMLElement {
             { id: "spk-slash-cust", label: "SPK /Cust", icon: "fa-file-invoice-dollar", href: "/prj-csv/spk-slash-cust", menuId: 17 },
             { id: "summary-per-cust", label: "Summary Per Cust", icon: "fa-table-cells-large", href: "/prj-csv/summary-per-cust", menuId: 3 },
             { id: "resume-per-kategori", label: "Resume Per Kategori", icon: "fa-border-all", href: "/prj-csv/resume-per-kategori", menuId: 4 },
-            { id: "spk-per-cust-ho", label: "SPK Per Cust.", icon: "fa-file-invoice", href: "/prj-csv/spk-per-cust-ho", menuId: 12 }
+            { id: "spk-per-cust-ho", label: "SPK Per Cust.", icon: "fa-file-invoice", href: "/prj-csv/spk-per-cust-ho", menuId: 12 },
+            { id: "performance-mekanik", label: "Performance Mekanik", icon: "fa-user-gear", href: "/prj-csv/performance-mekanik", menuId: 32 }
           ]
         },
         {

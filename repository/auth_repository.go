@@ -163,6 +163,24 @@ func (r *authRepository) seedDefaultMenus() {
 		}
 	}
 
+	// 2d. Pastikan submenu Performance Mekanik tersedia di SPK HARIAN (mm_id = 2)
+	{
+		perfMenu := models.Menu{
+			MmID:  2,
+			Nama:  "Performance Mekanik",
+			Url:   "/prj-csv/performance-mekanik",
+			Icon:  "fa-user-gear",
+			Urut:  "6",
+			Aktif: 1,
+		}
+		var existing models.Menu
+		if err := r.db.Where("url = ? OR (mm_id = ? AND UPPER(nama) = UPPER(?))", perfMenu.Url, perfMenu.MmID, perfMenu.Nama).First(&existing).Error; err != nil {
+			now := time.Now()
+			perfMenu.Created = &now
+			_ = r.db.Create(&perfMenu).Error
+		}
+	}
+
 	// 3. Khusus untuk group SUPERADMIN: Otomatis beri hak akses ke SEMUA menu yang ada di tabel menu
 	var superadminGroup models.MenuGroup
 	if err := r.db.Where("nama = 'SUPERADMIN' OR id = 1").First(&superadminGroup).Error; err == nil {
