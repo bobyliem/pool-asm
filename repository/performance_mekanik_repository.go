@@ -105,9 +105,9 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 			LEFT JOIN workshop.sites st ON so.siteId = st.id
 			WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
 				AND (
-					DATE(so.releasedAt) BETWEEN ? AND ?
-					OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= ?)
-					OR DATE(so.completedAt) BETWEEN ? AND ?
+					DATE(sod.startedAt) BETWEEN ? AND ?
+					OR (DATE(sod.finishedAt) IS NULL AND DATE(sod.startedAt) <= ?)
+					OR DATE(sod.finishedAt) BETWEEN ? AND ?
 				)
 		) AS dt
 		WHERE 1
