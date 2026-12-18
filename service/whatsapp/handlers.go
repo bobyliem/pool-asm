@@ -155,9 +155,31 @@ func HandleCommandNopol(db *gorm.DB, nopol string) string {
 		infoText = "-"
 	}
 
-	return fmt.Sprintf("*Informasi Kendaraan*\nPurpose: %s - %s\nNopol: *%s %s*\nTipe: %s - %s\nKunjungan terakhir: %s\nExit: %s\nInformasi: %s\n------------------------------\nTotal SPK : %d\n%s\n\n👨‍🔧 %s\n🛠️ %s\n🛞 %s\nTotal: %s",
+	result := fmt.Sprintf("*Informasi Kendaraan*\nPurpose: %s - %s\nNopol: *%s %s*\nTipe: %s - %s\nKunjungan terakhir: %s\nExit: %s\nInformasi: %s\n------------------------------\nTotal SPK : %d\n%s\n\n👨‍🔧 %s\n🛠️ %s\n🛞 %s\nTotal: %s",
 		q1.CustCode, q1.Purpose, q1.Nopol, cabinText, q1.Tipe, q1.Category, q1.EntryDate, q1.ExitDate, infoText, len(q2), spkText,
 		FormatRupiah(totalService), FormatRupiah(totalPart), FormatRupiah(totalBan), FormatRupiah(grandTotal))
+
+	// 3. Data Ban Storing (jika ada)
+	sql3 := `
+		SELECT sn
+		FROM ban_storing
+		WHERE REPLACE(current_location_ref, ' ', '') = REPLACE(?, ' ', '')
+	`
+	var banStoringSNs []string
+	if err := db.Raw(sql3, cleanNopol).Scan(&banStoringSNs).Error; err == nil && len(banStoringSNs) > 0 {
+		var banLines []string
+		for _, sn := range banStoringSNs {
+			sn = strings.TrimSpace(sn)
+			if sn != "" {
+				banLines = append(banLines, "- "+sn)
+			}
+		}
+		if len(banLines) > 0 {
+			result += "\n----------\n*BAN STORING*:\n" + strings.Join(banLines, "\n")
+		}
+	}
+
+	return result
 }
 
 // HandleCommandOmsetClosing: /omsetclosing

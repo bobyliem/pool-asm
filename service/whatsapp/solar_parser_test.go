@@ -886,3 +886,30 @@ func TestColokanTolerance1Cm(t *testing.T) {
 
 	t.Logf("✓ Toleransi 1 cm OK (31cm & 29cm aman; 32cm & 28cm terdeteksi)")
 }
+
+func TestHandleCommandNopolBanStoring(t *testing.T) {
+	dsn := "root:P@ssw0rd@tcp(127.0.0.1:3307)/imp_sampurna?charset=utf8mb4&parseTime=True&loc=Local"
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect DB: %v", err)
+	}
+
+	outWithBan := whatsapp.HandleCommandNopol(db, "B 9378 JYV")
+	t.Logf("\n=== /nopol B 9378 JYV ===\n%s", outWithBan)
+	if !strings.Contains(outWithBan, "----------\n*BAN STORING*:\n") ||
+		!strings.Contains(outWithBan, "- D6E3B0588") ||
+		!strings.Contains(outWithBan, "- D6L1B0201") {
+		t.Fatalf("Output /nopol B 9378 JYV tidak memuat daftar ban storing yang diharapkan: %s", outWithBan)
+	}
+
+	outNoSpace := whatsapp.HandleCommandNopol(db, "B9378JYV")
+	if !strings.Contains(outNoSpace, "- D6E3B0588") {
+		t.Fatalf("Output /nopol tanpa spasi gagal mencocokkan ban storing: %s", outNoSpace)
+	}
+
+	outWithoutBan := whatsapp.HandleCommandNopol(db, "B 9026 IR")
+	t.Logf("\n=== /nopol B 9026 IR ===\n%s", outWithoutBan)
+	if strings.Contains(outWithoutBan, "BAN STORING") {
+		t.Fatalf("Output /nopol B 9026 IR seharusnya tidak menampilkan BAN STORING: %s", outWithoutBan)
+	}
+}
