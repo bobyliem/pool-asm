@@ -38,6 +38,7 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 		SELECT
 			bs.id,
 			COALESCE(bs.site, '') AS site,
+			COALESCE(NULLIF(TRIM(bs.current_site), ''), COALESCE(bs.site, '')) AS current_site,
 			bs.sn,
 			bs.sku,
 			COALESCE(sk.sku, '') AS sku_name,
@@ -76,11 +77,7 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 	if isSpecificSite {
 		query += ` AND (
 			UPPER(TRIM(COALESCE(bs.site, ''))) = UPPER(?)
-			OR (
-				bs.statuss = 'AVAILABLE'
-				AND UPPER(TRIM(COALESCE(bs.current_location_type, ''))) = 'SITE_LAIN'
-				AND UPPER(TRIM(COALESCE(bs.current_location_ref, ''))) = UPPER(?)
-			)
+			OR UPPER(TRIM(COALESCE(NULLIF(bs.current_site, ''), bs.site))) = UPPER(?)
 		)`
 		args = append(args, trimmedSite, trimmedSite)
 	}
@@ -132,8 +129,14 @@ func (r *banStoringRepository) GetAll(site, search string) ([]models.BanStoringC
 				items[i].ActiveBorrowedAtFmt = items[i].ActiveBorrowedAt.Format("02-Jan-06 15:04")
 			}
 		}
+		effectiveCurSite := strings.TrimSpace(items[i].CurrentSite)
+		if effectiveCurSite == "" {
+			effectiveCurSite = strings.TrimSpace(items[i].Site)
+		}
+		items[i].CurrentSite = effectiveCurSite
+
 		if strings.EqualFold(items[i].Statuss, "AVAILABLE") &&
-			(strings.EqualFold(items[i].LastActionType, "OUT_PINDAH_SITE") || strings.EqualFold(items[i].CurrentLocationType, "SITE_LAIN")) {
+			!strings.EqualFold(strings.TrimSpace(items[i].Site), effectiveCurSite) {
 			items[i].IsPindahSite = true
 		}
 		if isSpecificSite && !strings.EqualFold(strings.TrimSpace(items[i].Site), trimmedSite) {
@@ -356,6 +359,7 @@ func (r *banStoringRepository) Create(req *models.BanStoringCreateRequest, actor
 		}
 
 		now := time.Now()
+		var replacedOldItem *models.BanStoring
 		if req.ReplacedBanStoringID > 0 {
 			var oldItem models.BanStoring
 			if err := tx.Where("id = ?", req.ReplacedBanStoringID).First(&oldItem).Error; err != nil {
@@ -373,15 +377,18 @@ func (r *banStoringRepository) Create(req *models.BanStoringCreateRequest, actor
 			if err := tx.Model(&models.BanStoring{}).
 				Where("id = ?", oldItem.ID).
 				Updates(map[string]interface{}{
-					"inactive":   1,
-					"updated_at": now,
+					"inactive":              1,
+					"current_location_type": "INACTIVE",
+					"updated_at":            now,
 				}).Error; err != nil {
 				return err
 			}
+			replacedOldItem = &oldItem
 		}
 
 		createdItem = models.BanStoring{
 			Site:                site,
+			CurrentSite:         site,
 			Sn:                  sn,
 			Sku:                 req.Sku,
 			UkuranJenisBan:      req.UkuranJenisBan,
@@ -417,7 +424,46 @@ func (r *banStoringRepository) Create(req *models.BanStoringCreateRequest, actor
 			CreatedAt:    now,
 		}
 
-		return tx.Create(&logEntry).Error
+		if err := tx.Create(&logEntry).Error; err != nil {
+			return err
+		}
+
+		if replacedOldItem != nil {
+			oldRef := strings.TrimSpace(replacedOldItem.CurrentLocationRef)
+			if oldRef == "" {
+				oldRef = strings.TrimSpace(replacedOldItem.CurrentLocationType)
+			}
+			oldFromLoc := fmt.Sprintf("UNAVAILABLE: %s", oldRef)
+			if len(oldFromLoc) > 150 {
+				oldFromLoc = oldFromLoc[:150]
+			}
+			oldToLoc := fmt.Sprintf("INACTIVE: %s", createdItem.Sn)
+			if len(oldToLoc) > 150 {
+				oldToLoc = oldToLoc[:150]
+			}
+			inactiveNote := fmt.Sprintf("Replacement dengan SN %s", createdItem.Sn)
+			if trimmedNotes := strings.TrimSpace(req.Notes); trimmedNotes != "" {
+				inactiveNote = fmt.Sprintf("%s (%s)", inactiveNote, trimmedNotes)
+			}
+			if len(inactiveNote) > 255 {
+				inactiveNote = inactiveNote[:255]
+			}
+			oldLogEntry := models.BanStoringLog{
+				BanStoringID: replacedOldItem.ID,
+				Sn:           replacedOldItem.Sn,
+				ActionType:   "INACTIVE",
+				FromLocation: &oldFromLoc,
+				ToLocation:   &oldToLoc,
+				Notes:        &inactiveNote,
+				ActorName:    actorName,
+				CreatedAt:    now,
+			}
+			if err := tx.Create(&oldLogEntry).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
 	})
 
 	if err != nil {
@@ -582,8 +628,9 @@ func (r *banStoringRepository) Mutasi(id uint64, req *models.BanStoringUpdateReq
 			updatedItem.ActiveBorrowedAt = nil
 
 		case "OUT_PINDAH_SITE":
-			// ban_storing.site TIDAK berubah, status jadi AVAILABLE (card merah di UI)
+			// ban_storing.site TIDAK berubah, current_site ikut site tujuan, status jadi AVAILABLE (card merah di UI)
 			updatedItem.Statuss = "AVAILABLE"
+			updatedItem.CurrentSite = targetRef
 			updatedItem.ActiveNopol = nil
 			updatedItem.ActiveBorrowedAt = nil
 

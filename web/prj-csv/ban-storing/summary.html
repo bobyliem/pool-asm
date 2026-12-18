@@ -39,27 +39,22 @@
     <app-sidebar active-menu="Summary Ban Storing"></app-sidebar>
 
     <!-- MAIN CONTENT -->
-    <main class="flex-1 p-5 overflow-y-auto bg-slate-50 flex flex-col gap-4">
+    <main class="flex-1 p-2.5 sm:p-4 overflow-y-auto bg-slate-50 flex flex-col gap-2.5 sm:gap-3">
 
       <!-- Top Header & Date Session Filter -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <div class="flex items-center space-x-3">
-            <h2 class="text-xl font-bold text-gray-800">Summary Ban Storing</h2>
-            <span class="bg-blue-100 text-blue-700 text-xs font-semibold px-2.5 py-0.5 rounded-full">BAN Storing</span>
-          </div>
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 shrink-0">
+        <div class="text-left">
+          <h2 class="text-lg sm:text-xl font-bold text-gray-800 leading-tight">Summary Ban Storing</h2>
           <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
             <i class="fa-regular fa-clock text-[10px] text-slate-400"></i>
-            <span>Klik salah satu baris untuk melihat detail mutasi SN.</span>
-            <span class="text-slate-300">•</span>
             <span>Update: <span id="lastUpdateText" class="font-semibold text-slate-700">-</span></span>
           </div>
         </div>
 
-        <!-- Right Controls: Area, tglAwal, tglAkhir (31-Dec-2026), Hari Ini, Refresh, Export -->
-        <div class="flex flex-wrap items-center gap-2">
+        <!-- Right Controls: Area, Periode (tglAwal tglAkhir), Tampilkan -->
+        <div class="flex flex-wrap items-center justify-start lg:justify-end gap-1.5 sm:gap-2">
           <!-- Filter Area (ban_storing_site) -->
-          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 shadow-xs">
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1 shadow-xs">
             <i class="fa-solid fa-location-dot text-blue-600 text-xs"></i>
             <span class="text-[11px] font-semibold text-slate-600">Area:</span>
             <select id="filterArea" onchange="onAreaChange(this.value)" class="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer">
@@ -67,27 +62,22 @@
             </select>
           </div>
 
-          <!-- Tanggal Awal -->
-          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 shadow-xs">
-            <span class="text-[11px] font-semibold text-slate-600">Dari:</span>
-            <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-2 py-0.5 cursor-pointer transition">
-              <i class="fa-regular fa-calendar-days text-slate-700 text-[11px]"></i>
-              <span id="filterTglAwalDisplay" class="font-bold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
-              <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+          <!-- Periode: tglAwal tglAkhir -->
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1 shadow-xs">
+            <span class="text-[11px] font-semibold text-slate-600">Periode:</span>
+            <div class="relative flex items-center gap-1 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-1.5 sm:px-2 py-0.5 cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-700 text-[10px] sm:text-[11px]"></i>
+              <span id="filterTglAwalDisplay" class="font-bold text-slate-800 text-[11px] sm:text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[8px] sm:text-[9px] text-slate-500"></i>
               <input type="date" id="filterTglAwal" onchange="onDateChange()"
                 onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
                 aria-label="Tanggal Awal"
                 class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
             </div>
-          </div>
-
-          <!-- Tanggal Akhir -->
-          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 shadow-xs">
-            <span class="text-[11px] font-semibold text-slate-600">Sampai:</span>
-            <div class="relative flex items-center gap-1.5 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-2 py-0.5 cursor-pointer transition">
-              <i class="fa-regular fa-calendar-days text-slate-700 text-[11px]"></i>
-              <span id="filterTglAkhirDisplay" class="font-bold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
-              <i class="fa-solid fa-chevron-down text-[9px] text-slate-500"></i>
+            <div class="relative flex items-center gap-1 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-1.5 sm:px-2 py-0.5 cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-700 text-[10px] sm:text-[11px]"></i>
+              <span id="filterTglAkhirDisplay" class="font-bold text-slate-800 text-[11px] sm:text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[8px] sm:text-[9px] text-slate-500"></i>
               <input type="date" id="filterTglAkhir" onchange="onDateChange()"
                 onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
                 aria-label="Tanggal Akhir"
@@ -95,68 +85,44 @@
             </div>
           </div>
 
-          <button type="button" onclick="setQuickToday()" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-xs cursor-pointer transition">
-            Hari Ini
-          </button>
-
-          <button type="button" onclick="fetchSummaryData()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+          <button type="button" onclick="fetchSummaryData()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
             <i id="refreshIcon" class="fa-solid fa-magnifying-glass text-[10px]"></i>
             <span>Tampilkan</span>
           </button>
-
-          <button type="button" onclick="exportSummaryExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
-            <i class="fa-solid fa-file-excel text-[11px]"></i>
-            <span>Export Excel</span>
-          </button>
         </div>
       </div>
 
-      <!-- KPI Summary Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
-          <div>
-            <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Stok Awal</span>
-            <span id="kpiStokAwal" class="text-lg font-extrabold text-slate-800 font-mono">0</span>
-          </div>
-          <div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
-            <i class="fa-solid fa-warehouse text-sm"></i>
-          </div>
+      <!-- KPI Summary Cards + Export Excel (1 Baris, 5 Kolom Sama Lebar) -->
+      <div class="grid grid-cols-5 gap-1 sm:gap-2.5 shrink-0 items-stretch">
+        <div class="bg-white border border-slate-300 rounded-lg px-1.5 py-1.5 sm:px-3 sm:py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[8.5px] sm:text-[10px] font-bold uppercase tracking-tight sm:tracking-wider text-slate-500 leading-tight">Stok Awal</span>
+          <span id="kpiStokAwal" class="text-xs sm:text-base font-extrabold text-slate-800 font-mono leading-tight mt-0.5">0</span>
         </div>
 
-        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
-          <div>
-            <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Masuk</span>
-            <span id="kpiMasuk" class="text-lg font-extrabold text-emerald-700 font-mono">0</span>
-          </div>
-          <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
-            <i class="fa-solid fa-arrow-down text-sm"></i>
-          </div>
+        <div class="bg-white border border-slate-300 rounded-lg px-1.5 py-1.5 sm:px-3 sm:py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[8.5px] sm:text-[10px] font-bold uppercase tracking-tight sm:tracking-wider text-emerald-700 leading-tight">Masuk</span>
+          <span id="kpiMasuk" class="text-xs sm:text-base font-extrabold text-emerald-700 font-mono leading-tight mt-0.5">0</span>
         </div>
 
-        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
-          <div>
-            <span class="block text-[10px] font-bold uppercase tracking-wider text-rose-700">Total Keluar</span>
-            <span id="kpiKeluar" class="text-lg font-extrabold text-rose-700 font-mono">0</span>
-          </div>
-          <div class="w-9 h-9 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
-            <i class="fa-solid fa-arrow-up text-sm"></i>
-          </div>
+        <div class="bg-white border border-slate-300 rounded-lg px-1.5 py-1.5 sm:px-3 sm:py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[8.5px] sm:text-[10px] font-bold uppercase tracking-tight sm:tracking-wider text-rose-700 leading-tight">Keluar</span>
+          <span id="kpiKeluar" class="text-xs sm:text-base font-extrabold text-rose-700 font-mono leading-tight mt-0.5">0</span>
         </div>
 
-        <div class="bg-white border border-slate-300 rounded-lg p-3 shadow-xs flex items-center justify-between">
-          <div>
-            <span class="block text-[10px] font-bold uppercase tracking-wider text-blue-700">Total Stok Akhir</span>
-            <span id="kpiStokAkhir" class="text-lg font-extrabold text-blue-700 font-mono">0</span>
-          </div>
-          <div class="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
-            <i class="fa-solid fa-boxes-stacked text-sm"></i>
-          </div>
+        <div class="bg-white border border-slate-300 rounded-lg px-1.5 py-1.5 sm:px-3 sm:py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[8.5px] sm:text-[10px] font-bold uppercase tracking-tight sm:tracking-wider text-blue-700 leading-tight">Stok Akhir</span>
+          <span id="kpiStokAkhir" class="text-xs sm:text-base font-extrabold text-blue-700 font-mono leading-tight mt-0.5">0</span>
         </div>
+
+        <button type="button" onclick="exportSummaryExcel()" class="w-full h-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-1.5 py-1.5 sm:px-3 sm:py-2 shadow-xs flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer transition text-[9px] sm:text-xs font-bold leading-tight text-center">
+          <i class="fa-solid fa-file-excel text-xs sm:text-sm"></i>
+          <span>Export Excel</span>
+        </button>
       </div>
 
-      <!-- Summary Table -->
-      <div class="bg-white border border-slate-300 rounded-xl shadow-xs overflow-hidden flex flex-col">
-        <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+      <!-- Summary Table (Minimal Frame 20 Baris) -->
+      <div class="bg-white border border-slate-300 rounded-xl shadow-xs overflow-hidden flex flex-col shrink-0">
+        <div class="px-3 py-2 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-table-list text-blue-600 text-xs"></i>
             <span class="text-xs font-bold text-slate-800">Ringkasan Stok per Site &amp; Ukuran</span>
@@ -165,17 +131,17 @@
           <span class="text-[11px] text-slate-500">Klik baris untuk buka detail mutasi SN</span>
         </div>
 
-        <div class="overflow-x-auto">
+        <div class="overflow-auto min-h-[600px]">
           <table class="w-full text-left border-collapse text-xs">
-            <thead class="bg-slate-100 text-slate-700 text-[11px] font-bold uppercase border-b border-slate-300">
+            <thead class="sticky top-0 z-10 bg-slate-100 text-slate-700 text-[10.5px] sm:text-[11px] font-bold uppercase border-b border-slate-300">
               <tr>
-                <th class="py-2.5 px-3 text-center w-12 border-r border-slate-200">No</th>
-                <th class="py-2.5 px-3 border-r border-slate-200">Site</th>
-                <th class="py-2.5 px-3 border-r border-slate-200">Ukuran</th>
-                <th class="py-2.5 px-3 text-right border-r border-slate-200">Stok Awal</th>
-                <th class="py-2.5 px-3 text-right border-r border-slate-200 text-emerald-700 bg-emerald-50/40">Masuk</th>
-                <th class="py-2.5 px-3 text-right border-r border-slate-200 text-rose-700 bg-rose-50/40">Keluar</th>
-                <th class="py-2.5 px-3 text-right text-blue-800 bg-blue-50/40">Stok Akhir</th>
+                <th class="py-2 px-2.5 text-center w-10 border-r border-slate-200">No</th>
+                <th class="py-2 px-2.5 border-r border-slate-200">Site</th>
+                <th class="py-2 px-2.5 border-r border-slate-200">Ukuran</th>
+                <th class="py-2 px-2.5 text-right border-r border-slate-200">Stok Awal</th>
+                <th class="py-2 px-2.5 text-right border-r border-slate-200 text-emerald-700 bg-emerald-50/40">Masuk</th>
+                <th class="py-2 px-2.5 text-right border-r border-slate-200 text-rose-700 bg-rose-50/40">Keluar</th>
+                <th class="py-2 px-2.5 text-right text-blue-800 bg-blue-50/40">Stok Akhir</th>
               </tr>
             </thead>
             <tbody id="summaryTableBody" class="divide-y divide-slate-200">
@@ -390,15 +356,6 @@
       fetchSummaryData();
     }
 
-    function setQuickToday() {
-      const today = getTodayString();
-      document.getElementById('filterTglAwal').value = today;
-      document.getElementById('filterTglAkhir').value = today;
-      updateDateDisplays();
-      saveDateSession();
-      fetchSummaryData();
-    }
-
     function updateLastUpdateDisplay() {
       const el = document.getElementById('lastUpdateText');
       if (!el) return;
@@ -485,18 +442,18 @@
         const siteBorderClass = (idx > 0 && r.site !== prevSite) ? 'border-t-2 border-slate-300' : '';
         return `
           <tr onclick="openDetailModal(${idx})" class="${siteBorderClass} hover:bg-blue-50/70 cursor-pointer transition">
-            <td class="py-2 px-3 text-center text-slate-500 font-mono border-r border-slate-200">${idx + 1}</td>
-            <td class="py-2 px-3 font-bold text-slate-800 border-r border-slate-200">${escHtml(r.site)}</td>
-            <td class="py-2 px-3 font-semibold text-slate-700 border-r border-slate-200">
+            <td class="py-1.5 px-2.5 text-center text-slate-500 font-mono border-r border-slate-200">${idx + 1}</td>
+            <td class="py-1.5 px-2.5 font-bold text-slate-800 border-r border-slate-200">${escHtml(r.site)}</td>
+            <td class="py-1.5 px-2.5 font-semibold text-slate-700 border-r border-slate-200">
               <span class="inline-flex items-center gap-1.5 text-blue-700 hover:underline">
                 <i class="fa-solid fa-dharmachakra text-[10px] text-blue-500"></i>
                 <span>${escHtml(r.ukuran)}</span>
               </span>
             </td>
-            <td class="py-2 px-3 text-right font-mono font-semibold text-slate-700 border-r border-slate-200">${fmtNum(r.stokAwal)}</td>
-            <td class="py-2 px-3 text-right font-mono font-bold text-emerald-700 bg-emerald-50/20 border-r border-slate-200">${fmtNum(r.masuk)}</td>
-            <td class="py-2 px-3 text-right font-mono font-bold text-rose-700 bg-rose-50/20 border-r border-slate-200">${fmtNum(r.keluar)}</td>
-            <td class="py-2 px-3 text-right font-mono font-extrabold text-blue-800 bg-blue-50/20">${fmtNum(r.stokAkhir)}</td>
+            <td class="py-1.5 px-2.5 text-right font-mono font-semibold text-slate-700 border-r border-slate-200">${fmtNum(r.stokAwal)}</td>
+            <td class="py-1.5 px-2.5 text-right font-mono font-bold text-emerald-700 bg-emerald-50/20 border-r border-slate-200">${fmtNum(r.masuk)}</td>
+            <td class="py-1.5 px-2.5 text-right font-mono font-bold text-rose-700 bg-rose-50/20 border-r border-slate-200">${fmtNum(r.keluar)}</td>
+            <td class="py-1.5 px-2.5 text-right font-mono font-extrabold text-blue-800 bg-blue-50/20">${fmtNum(r.stokAkhir)}</td>
           </tr>
         `;
       }).join('');

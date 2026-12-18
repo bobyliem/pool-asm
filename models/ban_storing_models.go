@@ -51,6 +51,7 @@ func (BanStoringVelg) TableName() string {
 type BanStoring struct {
 	ID                  uint64     `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
 	Site                string     `gorm:"column:site" json:"site"`
+	CurrentSite         string     `gorm:"column:current_site" json:"current_site"`
 	Sn                  string     `gorm:"column:sn" json:"sn"`
 	Sku                 int        `gorm:"column:sku" json:"sku"`
 	UkuranJenisBan      int        `gorm:"column:ukuran_jenis_ban" json:"ukuran_jenis_ban"`
@@ -99,6 +100,7 @@ func (BanStoringLog) TableName() string {
 type BanStoringCardItem struct {
 	ID                  uint64     `gorm:"column:id" json:"id"`
 	Site                string     `gorm:"column:site" json:"site"`
+	CurrentSite         string     `gorm:"column:current_site" json:"current_site"`
 	Sn                  string     `gorm:"column:sn" json:"sn"`
 	Sku                 int        `gorm:"column:sku" json:"sku"`
 	SkuName             string     `gorm:"column:sku_name" json:"sku_name"`

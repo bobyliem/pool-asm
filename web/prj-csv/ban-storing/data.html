@@ -13,6 +13,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <!-- SheetJS for Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Modul Komponen Header & Sidebar -->
   <script src="/web/components/header.js?v=24" defer></script>
@@ -74,6 +76,12 @@
             <span>Refresh</span>
           </button>
 
+          <!-- Export Excel Keseluruhan -->
+          <button type="button" id="btnExportAllExcel" onclick="exportAllDataExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+            <i id="exportAllIcon" class="fa-solid fa-file-excel text-xs"></i>
+            <span>Export Excel</span>
+          </button>
+
           <!-- Tambah Data (CREATE_MASUK) -->
           <button id="btnOpenCreateModal" onclick="openCreateModal()" class="hidden bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
             <i class="fa-solid fa-plus text-xs"></i>
@@ -86,14 +94,14 @@
       <div id="toastBanner" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg shadow-lg text-xs font-semibold flex items-center gap-2 border"></div>
 
       <!-- 1. BAGIAN ATAS: KARTU STATUS (Clickable Tabs seperti Dashboard) -->
-      <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-4">
 
         <!-- CARD 1: Semua -->
         <div onclick="switchStatusTab('ALL')" id="statusCard_ALL"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between ring-2 ring-blue-500 border-blue-500">
-          <div class="flex justify-between items-center mb-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm">Semua Ban</span>
-            <span id="badge_ALL" class="bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center">0</span>
+          <div class="flex justify-between items-center mb-1 gap-1">
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Semua Ban (Normal + Masuk Site - Keluar Site) | Total Asal (Normal + Keluar Site)">Semua Ban(<span id="badge_ALL_physical" class="font-mono text-emerald-700">0</span>)</span>
+            <span id="badge_ALL" class="bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
             <div class="flex justify-between items-center text-slate-500">
@@ -196,6 +204,31 @@
             <div class="flex justify-between items-center font-medium text-slate-700">
               <span>Status</span>
               <span class="text-[9.5px] font-semibold text-slate-600">UNAVAILABLE</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 6: PINDAH SITE -->
+        <div onclick="switchStatusTab('PINDAH_SITE')" id="statusCard_PINDAH_SITE"
+             class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
+          <div class="flex justify-between items-center mb-1 gap-1">
+            <span class="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1 truncate">
+              <i class="fa-solid fa-right-left text-[10px] text-rose-600 shrink-0"></i>
+              <span>Pindah Site</span>
+            </span>
+          </div>
+          <div class="text-[10px] text-slate-600 space-y-0.5">
+            <div class="flex justify-between items-center text-slate-500">
+              <span>Masuk Site</span>
+              <span class="inline-flex items-center gap-0.5 font-mono font-bold text-emerald-600" title="Masuk Site (dari site lain)">
+                <i class="fa-solid fa-arrow-down text-[9px]"></i><span id="sub_PINDAH_masuk">0</span>
+              </span>
+            </div>
+            <div class="flex justify-between items-center font-medium text-slate-700">
+              <span>Keluar Site</span>
+              <span class="inline-flex items-center gap-0.5 font-mono font-bold text-rose-600" title="Keluar Site (pindah ke site lain)">
+                <i class="fa-solid fa-arrow-up text-[9px]"></i><span id="sub_PINDAH_keluar">0</span>
+              </span>
             </div>
           </div>
         </div>
@@ -418,13 +451,14 @@
   </div>
 
   <script>
-    const STATUS_TABS = ['ALL', 'AVAILABLE', 'ON_STORING', 'USED', 'UNAVAILABLE'];
+    const STATUS_TABS = ['ALL', 'AVAILABLE', 'ON_STORING', 'USED', 'UNAVAILABLE', 'PINDAH_SITE'];
     const STATUS_LABELS = {
       ALL: 'Semua Ban',
       AVAILABLE: 'Available',
       ON_STORING: 'On Storing',
       USED: 'Used',
-      UNAVAILABLE: 'Unavailable'
+      UNAVAILABLE: 'Unavailable',
+      PINDAH_SITE: 'Pindah Site'
     };
 
     let allItems = [];
@@ -633,35 +667,43 @@
         : activeItems;
 
       const counts = { ALL: semuaBanItems.length, AVAILABLE: 0, ON_STORING: 0, USED: 0, UNAVAILABLE: 0 };
-      let masukSiteCount = 0;
-      let keluarSiteCount = 0;
+      let allMasukCount = 0;
+      let allKeluarCount = 0;
+      let availMasukCount = 0;
+      let availKeluarCount = 0;
       let availGudangCount = 0;
 
       semuaBanItems.forEach(item => {
-        const st = (item.statuss || '').toUpperCase();
-        if (counts[st] !== undefined) counts[st]++;
-        if (item.is_pindah_site && !item.is_read_only) {
-          keluarSiteCount++;
-        } else if (st === 'AVAILABLE') {
+        const effSt = getEffectiveStatusTab(item);
+        if (counts[effSt] !== undefined) counts[effSt]++;
+        if (isKeluarSiteItem(item)) {
+          allKeluarCount++;
+          if (effSt === 'AVAILABLE') availKeluarCount++;
+        } else if (effSt === 'AVAILABLE') {
           availGudangCount++;
         }
       });
 
       activeItems.forEach(item => {
-        if (item.is_pindah_site && item.is_read_only) {
-          masukSiteCount++;
+        if (isMasukSiteItem(item)) {
+          allMasukCount++;
+          if ((item.statuss || '').toUpperCase() === 'AVAILABLE') {
+            availMasukCount++;
+          }
         }
       });
 
+      const normalCount = counts.ALL - allKeluarCount;
+      document.getElementById('badge_ALL_physical').innerText = normalCount + allMasukCount - allKeluarCount;
       document.getElementById('badge_ALL').innerText = counts.ALL;
-      document.getElementById('sub_ALL_normal').innerText = counts.ALL - keluarSiteCount;
-      document.getElementById('sub_ALL_masuk').innerText = masukSiteCount;
-      document.getElementById('sub_ALL_keluar').innerText = keluarSiteCount;
+      document.getElementById('sub_ALL_normal').innerText = normalCount;
+      document.getElementById('sub_ALL_masuk').innerText = allMasukCount;
+      document.getElementById('sub_ALL_keluar').innerText = allKeluarCount;
 
       document.getElementById('badge_AVAILABLE').innerText = counts.AVAILABLE;
       document.getElementById('sub_AVAILABLE_gudang').innerText = availGudangCount;
-      document.getElementById('sub_AVAILABLE_masuk').innerText = masukSiteCount;
-      document.getElementById('sub_AVAILABLE_keluar').innerText = keluarSiteCount;
+      document.getElementById('sub_AVAILABLE_masuk').innerText = availMasukCount;
+      document.getElementById('sub_AVAILABLE_keluar').innerText = availKeluarCount;
 
       document.getElementById('badge_ON_STORING').innerText = counts.ON_STORING;
       document.getElementById('sub_ON_STORING_count').innerText = counts.ON_STORING;
@@ -671,6 +713,9 @@
 
       document.getElementById('badge_UNAVAILABLE').innerText = counts.UNAVAILABLE;
       document.getElementById('sub_UNAVAILABLE_count').innerText = counts.UNAVAILABLE;
+
+      document.getElementById('sub_PINDAH_masuk').innerText = allMasukCount;
+      document.getElementById('sub_PINDAH_keluar').innerText = allKeluarCount;
 
       if (isSpecificArea && searchVal === '') {
         unfilteredAreaTotals[selectedArea.toLowerCase()] = counts.ALL;
@@ -699,17 +744,43 @@
       renderCardGrid();
     }
 
+    function isKeluarSiteInViewedArea(item) {
+      if (!item || isInactiveItem(item)) return false;
+      const viewedArea = (document.getElementById('filterArea')?.value || 'ALL').trim().toLowerCase();
+      if (!viewedArea || viewedArea === 'all') return false;
+      const home = String(item.site || '').trim().toLowerCase();
+      const curr = String(item.current_site || item.site || '').trim().toLowerCase();
+      return home === viewedArea && curr !== viewedArea;
+    }
+
+    function getEffectiveStatusTab(item) {
+      const rawStatus = String(item?.statuss || '').toUpperCase();
+      if (isKeluarSiteInViewedArea(item)) {
+        return 'AVAILABLE';
+      }
+      return rawStatus;
+    }
+
     function getItemsForStatusTab() {
       if (activeStatusTab === 'ALL') return allItems;
-      return allItems.filter(item => (item.statuss || '').toUpperCase() === activeStatusTab);
+      if (activeStatusTab === 'PINDAH_SITE') {
+        return allItems.filter(item => !isInactiveItem(item) && (isMasukSiteItem(item) || isKeluarSiteItem(item)));
+      }
+      return allItems.filter(item => getEffectiveStatusTab(item) === activeStatusTab);
+    }
+
+    function isInactiveItem(item) {
+      return Number(item?.inactive || 0) === 1;
     }
 
     function isMasukSiteItem(item) {
-      return !!(item && item.is_pindah_site && item.is_read_only);
+      return !!(item && item.is_read_only);
     }
 
     function isKeluarSiteItem(item) {
-      return !!(item && item.is_pindah_site && !item.is_read_only);
+      const home = String(item?.site || '').trim().toLowerCase();
+      const curr = String(item?.current_site || item?.site || '').trim().toLowerCase();
+      return !!(item && !item.is_read_only && home !== '' && curr !== '' && home !== curr);
     }
 
     function renderSubFilterPills() {
@@ -718,17 +789,29 @@
 
       const items = getItemsForStatusTab();
       const ukuranCounts = {};
+      let ownSiteTotalCount = 0;
       let masukCount = 0;
       let keluarCount = 0;
+      const inactiveCount = allItems.filter(isInactiveItem).length;
 
       items.forEach(item => {
+        if (isInactiveItem(item)) {
+          return;
+        }
+        if (isMasukSiteItem(item)) {
+          masukCount++;
+          return;
+        }
+        ownSiteTotalCount++;
         const uk = (item.ukuran_name || '').trim() || 'Lainnya';
         ukuranCounts[uk] = (ukuranCounts[uk] || 0) + 1;
-        if (isMasukSiteItem(item)) masukCount++;
-        else if (isKeluarSiteItem(item)) keluarCount++;
+        if (isKeluarSiteItem(item)) keluarCount++;
       });
 
-      if (activeSubFilter !== 'ALL' && activeSubFilter !== 'MASUK_SITE' && activeSubFilter !== 'KELUAR_SITE' && !ukuranCounts[activeSubFilter]) {
+      if (activeSubFilter === 'INACTIVE' && activeStatusTab !== 'UNAVAILABLE') {
+        activeSubFilter = 'ALL';
+      }
+      if (activeSubFilter !== 'ALL' && activeSubFilter !== 'MASUK_SITE' && activeSubFilter !== 'KELUAR_SITE' && activeSubFilter !== 'INACTIVE' && !ukuranCounts[activeSubFilter]) {
         activeSubFilter = 'ALL';
       }
       if (activeSubFilter === 'MASUK_SITE' && masukCount === 0) {
@@ -753,6 +836,12 @@
             : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200';
           badgeClass = isActive ? 'bg-white/20 text-white' : 'bg-rose-200 text-rose-800';
           iconClass = isActive ? `${icon} text-white` : `${icon} text-rose-600`;
+        } else if (variant === 'inactive') {
+          btnClass = isActive
+            ? 'bg-slate-700 text-white shadow-xs'
+            : 'text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300';
+          badgeClass = isActive ? 'bg-white/20 text-white' : 'bg-slate-300 text-slate-800';
+          iconClass = isActive ? `${icon} text-white` : `${icon} text-slate-600`;
         } else {
           btnClass = isActive
             ? 'bg-blue-600 text-white shadow-xs'
@@ -771,7 +860,7 @@
         `;
       };
 
-      let html = mkBtn('ALL', 'Semua Ukuran', 'fa-solid fa-layer-group', items.length);
+      let html = mkBtn('ALL', 'Semua Ukuran', 'fa-solid fa-layer-group', ownSiteTotalCount);
 
       const sortedUkurans = Object.keys(ukuranCounts).sort((a, b) => ukuranCounts[b] - ukuranCounts[a] || a.localeCompare(b));
       sortedUkurans.forEach(uk => {
@@ -783,6 +872,9 @@
       }
       if (keluarCount > 0) {
         html += mkBtn('KELUAR_SITE', 'Keluar Site', 'fa-solid fa-arrow-up', keluarCount, 'keluar');
+      }
+      if (activeStatusTab === 'UNAVAILABLE') {
+        html += mkBtn('INACTIVE', 'Inactive', 'fa-solid fa-ban', inactiveCount, 'inactive');
       }
 
       container.innerHTML = html;
@@ -800,7 +892,7 @@
 
     function getCardTheme(item) {
       // Aturan khusus: OUT_PINDAH_SITE -> status AVAILABLE tapi background card MERAH
-      if (item.is_pindah_site) {
+      if (item.is_pindah_site || isKeluarSiteInViewedArea(item)) {
         return {
           cardClass: 'border-rose-500 bg-rose-100',
           headerBg: 'bg-rose-600 text-white',
@@ -861,21 +953,29 @@
       const container = document.getElementById('cardsSectionContainer');
       if (!container) return;
 
-      const tabItems = getItemsForStatusTab();
-      const items = tabItems.filter(item => {
-        if (activeSubFilter === 'ALL') return true;
-        if (activeSubFilter === 'MASUK_SITE') return isMasukSiteItem(item);
-        if (activeSubFilter === 'KELUAR_SITE') return isKeluarSiteItem(item);
-        const uk = (item.ukuran_name || '').trim() || 'Lainnya';
-        return uk === activeSubFilter;
-      });
+      let items;
+      if (activeStatusTab === 'UNAVAILABLE' && activeSubFilter === 'INACTIVE') {
+        items = allItems.filter(isInactiveItem);
+      } else {
+        const tabItems = getItemsForStatusTab().filter(item => !isInactiveItem(item));
+        items = tabItems.filter(item => {
+          if (activeSubFilter === 'ALL') return true;
+          if (activeSubFilter === 'MASUK_SITE') return isMasukSiteItem(item);
+          if (activeSubFilter === 'KELUAR_SITE') return isKeluarSiteItem(item);
+          if (isMasukSiteItem(item)) return false;
+          const uk = (item.ukuran_name || '').trim() || 'Lainnya';
+          return uk === activeSubFilter;
+        });
+      }
 
       const statusTitle = STATUS_LABELS[activeStatusTab] || activeStatusTab;
       const subTitle = activeSubFilter === 'ALL'
         ? ''
         : (activeSubFilter === 'MASUK_SITE'
             ? ' - Masuk Site'
-            : (activeSubFilter === 'KELUAR_SITE' ? ' - Keluar Site' : ` - ${activeSubFilter}`));
+            : (activeSubFilter === 'KELUAR_SITE'
+                ? ' - Keluar Site'
+                : (activeSubFilter === 'INACTIVE' ? ' - Inactive' : ` - ${activeSubFilter}`)));
 
       if (items.length === 0) {
         container.innerHTML = `
@@ -887,6 +987,26 @@
         `;
         return;
       }
+
+      const statusOrderRank = (s) => {
+        const up = String(s || '').toUpperCase();
+        if (up === 'AVAILABLE') return 0;
+        if (up === 'ON_STORING') return 1;
+        if (up === 'USED') return 2;
+        if (up === 'UNAVAILABLE') return 3;
+        return 4;
+      };
+      items = [...items].sort((a, b) => {
+        const ra = statusOrderRank(getEffectiveStatusTab(a));
+        const rb = statusOrderRank(getEffectiveStatusTab(b));
+        if (ra !== rb) return ra - rb;
+        if (ra === 0) {
+          const pa = !!(a.is_pindah_site || isKeluarSiteInViewedArea(a));
+          const pb = !!(b.is_pindah_site || isKeluarSiteInViewedArea(b));
+          if (pa !== pb) return pa ? 1 : -1;
+        }
+        return 0;
+      });
 
       const currentArea = document.getElementById('filterArea')?.value || 'ALL';
       const isAllArea = !currentArea || currentArea === 'ALL';
@@ -908,9 +1028,14 @@
         const skuUkuranText = `${item.sku_name || '-'} • ${item.ukuran_name || '-'}`;
         const velgText = item.velg_name || '-';
 
+        const itemCurrentSite = String(item.current_site || item.site || '').trim().toLowerCase();
+        const isOutsideViewedSite = !isAllArea && itemCurrentSite !== String(currentArea).trim().toLowerCase();
+
         const badgeTag = item.is_read_only
           ? `<span class="ml-1.5 bg-white/90 text-emerald-700 text-[9px] px-1 rounded font-bold inline-flex items-center gap-0.5"><i class="fa-solid fa-arrow-down text-[8px]"></i>DARI ${escHtml((item.site || '').toUpperCase())}</span>`
-          : theme.badgeTag;
+          : (theme.badgeTag || (isOutsideViewedSite
+              ? `<span class="ml-1.5 bg-rose-600 text-white text-[9px] px-1 rounded font-bold inline-flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>DI ${escHtml((item.current_site || '').toUpperCase())}</span>`
+              : ''));
 
         const isUnavailable = String(item.statuss || '').toUpperCase() === 'UNAVAILABLE';
         const isInactiveUnavailable = isUnavailable && Number(item.inactive || 0) === 1;
@@ -930,7 +1055,11 @@
               ${isAllArea && item.site ? `
                 <div class="flex items-center gap-1 text-[9px] font-semibold mt-0.5 pt-0.5 border-t border-current/20 opacity-95">
                   <i class="fa-solid fa-location-dot text-[8px]"></i>
-                  <span class="truncate ${strikeCls}">${escHtml(item.site)}</span>
+                  <span class="truncate ${strikeCls}">${escHtml(
+                    (item.current_site && item.current_site.trim().toLowerCase() !== item.site.trim().toLowerCase())
+                      ? `${item.site} → ${item.current_site}`
+                      : item.site
+                  )}</span>
                 </div>
               ` : ''}
             </div>
@@ -953,21 +1082,21 @@
                 <!-- Footer tipis: SKU + Ukuran & Tombol Aksi -->
                 <div class="text-[9.5px] mt-1.5 pt-1 border-t ${theme.footerBorder} flex justify-between items-center gap-1">
                   <span class="font-semibold ${theme.subText} truncate ${strikeCls}" title="SKU • Ukuran">${escHtml(skuUkuranText)}</span>
-                  ${!isUnavailable ? `
+                  ${!isUnavailable ? (!isOutsideViewedSite ? `
                   <div class="flex items-center gap-1 shrink-0">
                     <button onclick="openUpdateModal(${item.id})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-900 text-white text-[9.5px] font-bold cursor-pointer flex items-center gap-1" title="Update / Mutasi">
                       <i class="fa-solid fa-pen-to-square text-[8.5px]"></i>
                       <span>Update</span>
                     </button>
                   </div>
-                  ` : (!isInactiveUnavailable ? `
+                  ` : '') : (!isInactiveUnavailable ? (!isOutsideViewedSite ? `
                   <div class="flex items-center gap-1 shrink-0">
                     <button onclick="openReplacementModal(${item.id})" class="px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[9.5px] font-bold cursor-pointer flex items-center gap-1" title="Replacement Ban Unavailable">
                       <i class="fa-solid fa-rotate text-[8.5px]"></i>
                       <span>Replacement</span>
                     </button>
                   </div>
-                  ` : `
+                  ` : '') : `
                   <span class="text-[9px] font-semibold text-slate-400 shrink-0">Replaced</span>
                   `)}
                 </div>
@@ -1206,6 +1335,13 @@
         showToast('Ban berstatus UNAVAILABLE tidak dapat di-update', true);
         return;
       }
+
+      const viewedArea = (document.getElementById('filterArea')?.value || 'ALL').trim();
+      const itemCurrentSite = String(item.current_site || item.site || '').trim();
+      if (viewedArea !== '' && viewedArea.toUpperCase() !== 'ALL' && itemCurrentSite.toLowerCase() !== viewedArea.toLowerCase()) {
+        showToast(`Ban saat ini berada di site ${itemCurrentSite || '-'}, silakan buka area tersebut untuk update`, true);
+        return;
+      }
       currentUpdateItem = item;
 
       document.getElementById('updateForm').reset();
@@ -1214,12 +1350,15 @@
       document.getElementById('updateInfoSn').innerText = item.sn || '-';
       document.getElementById('updateInfoStatus').innerText = item.statuss || '-';
       document.getElementById('updateInfoSpec').innerText = `${item.sku_name} • ${item.ukuran_name} • ${item.velg_name}`;
-      document.getElementById('updateInfoSite').innerText = `Site: ${item.site || '-'}`;
+      const hasMovedSite = itemCurrentSite !== '' && String(item.site || '').trim().toLowerCase() !== itemCurrentSite.toLowerCase();
+      document.getElementById('updateInfoSite').innerText = hasMovedSite
+        ? `Site: ${item.site || '-'} (Posisi: ${itemCurrentSite})`
+        : `Site: ${item.site || '-'}`;
       document.getElementById('updateInfoLoc').innerText = `${item.current_location_type}: ${item.current_location_ref}`;
 
       const actionSelect = document.getElementById('updateActionType');
       const currLoc = String(item.current_location_type || '').trim().toUpperCase();
-      const allowedActions = (item.is_read_only && currLoc === 'SITE_LAIN')
+      const allowedActions = (hasMovedSite && currLoc === 'SITE_LAIN')
         ? INCOMING_SITE_LAIN_ACTIONS
         : (ALLOWED_ACTIONS_BY_LOCATION[currLoc] || (formOptions.action_types || []));
       actionSelect.innerHTML = allowedActions.map(at =>
@@ -1258,7 +1397,7 @@
       const isPindahSite = action === 'OUT_PINDAH_SITE';
 
       if (isPindahSite) {
-        const currentSite = ((currentUpdateItem && currentUpdateItem.site) || '').trim().toLowerCase();
+        const currentSite = ((currentUpdateItem && (currentUpdateItem.current_site || currentUpdateItem.site)) || '').trim().toLowerCase();
         const siteList = Array.isArray(formOptions.sites) ? formOptions.sites : [];
         const targetSites = siteList.filter(s => String(s || '').trim().toLowerCase() !== currentSite);
 
@@ -1421,6 +1560,74 @@
         closeCreateModal();
       }
     });
+
+    async function exportAllDataExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Library Export Excel belum siap, coba muat ulang halaman', true);
+        return;
+      }
+
+      const btn = document.getElementById('btnExportAllExcel');
+      const icon = document.getElementById('exportAllIcon');
+      if (btn) btn.disabled = true;
+      if (icon) icon.className = 'fa-solid fa-spinner fa-spin text-xs';
+
+      try {
+        const res = await fetch('/api/v1/ban-storing?site=ALL&search=');
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success') {
+          showToast((json && json.message) || 'Gagal mengambil keseluruhan data Ban Storing', true);
+          return;
+        }
+
+        const allData = Array.isArray(json.data) ? json.data : [];
+        if (allData.length === 0) {
+          showToast('Tidak ada data Ban Storing untuk diexport', true);
+          return;
+        }
+
+        const rows = allData.map((item, idx) => ({
+          'No': idx + 1,
+          'ID': item.id,
+          'Site': item.site || '',
+          'Current Site': item.current_site || item.site || '',
+          'SN': item.sn || '',
+          'SKU': item.sku_name || '',
+          'Ukuran': item.ukuran_name || '',
+          'Velg': item.velg_name || '',
+          'Status': item.statuss || '',
+          'Pindah Site': item.is_pindah_site ? 'Ya' : 'Tidak',
+          'Source Type': item.source_type || '',
+          'Source Ref': item.source_ref || '',
+          'Lokasi Saat Ini (Type)': item.current_location_type || '',
+          'Lokasi Saat Ini (Ref)': item.current_location_ref || '',
+          'Active Nopol': item.active_nopol || '',
+          'Tgl Pinjam / Pasang': item.active_borrowed_at ? formatDateTime(item.active_borrowed_at) : '',
+          'Lama Pakai (Hari)': item.has_borrowed_days ? Number(item.borrowed_days) : '',
+          'Last Action': item.last_action_type || '',
+          'Alasan Scrap': item.scrap_reason || '',
+          'Inactive': Number(item.inactive || 0),
+          'Dibuat': item.created_at ? formatDateTime(item.created_at) : '',
+          'Diupdate': item.updated_at ? formatDateTime(item.updated_at) : ''
+        }));
+
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Data Ban Storing');
+        XLSX.writeFile(wb, `Data_Ban_Storing_Keseluruhan_${stamp}.xlsx`);
+        showToast(`Berhasil export ${rows.length} data Ban Storing ke Excel`);
+      } catch (err) {
+        console.error('Error exporting all ban storing data:', err);
+        showToast('Gagal menghubungi server saat export Excel', true);
+      } finally {
+        if (btn) btn.disabled = false;
+        if (icon) icon.className = 'fa-solid fa-file-excel text-xs';
+      }
+    }
 
     window.onload = async function() {
       await fetchOptions();
