@@ -185,17 +185,17 @@
                 <th class="py-2.5 px-3 w-12 text-center whitespace-nowrap">No</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Site / Area</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Nama Mekanik</th>
-                <th class="py-2.5 px-3 text-right whitespace-nowrap">Total Pekerjaan</th>
-                <th class="py-2.5 px-3 text-right whitespace-nowrap text-emerald-700">Sesuai</th>
-                <th class="py-2.5 px-3 text-right whitespace-nowrap text-rose-700">Lewat</th>
-                <th class="py-2.5 px-3 text-right whitespace-nowrap text-amber-700">Belum</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-200">Total Pekerjaan</th>
+                <th colspan="2" class="py-2.5 px-3 text-center whitespace-nowrap text-emerald-700 border-r border-slate-200">Sesuai</th>
+                <th colspan="2" class="py-2.5 px-3 text-center whitespace-nowrap text-rose-700 border-r border-slate-200">Lewat</th>
+                <th colspan="2" class="py-2.5 px-3 text-center whitespace-nowrap text-amber-700 border-r border-slate-200">Belum</th>
                 <th class="py-2.5 px-3 text-right whitespace-nowrap text-indigo-700">% Selesai</th>
                 <th class="py-2.5 px-3 text-center whitespace-nowrap w-24">Detail</th>
               </tr>
             </thead>
             <tbody id="summaryTableBody" class="divide-y divide-slate-200/70">
               <tr>
-                <td colspan="9" class="py-10 text-center text-slate-400">
+                <td colspan="12" class="py-10 text-center text-slate-400">
                   <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
                   Memuat data performance mekanik...
                 </td>
@@ -356,7 +356,7 @@
       const tfoot = document.getElementById('summaryTableFoot');
       tbody.innerHTML = `
         <tr>
-          <td colspan="9" class="py-10 text-center text-slate-400">
+          <td colspan="12" class="py-10 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
             Memuat data performance mekanik...
           </td>
@@ -372,11 +372,11 @@
           populateAreaOptions(allRows);
           renderSummaryTable();
         } else {
-          tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Error fetching performance mekanik:', err);
-        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>`;
       }
     }
 
@@ -439,10 +439,20 @@
       const tfoot = document.getElementById('summaryTableFoot');
 
       if (filteredRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="py-10 text-center text-slate-400">Tidak ada data pada periode & filter ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="py-10 text-center text-slate-400">Tidak ada data pada periode & filter ini.</td></tr>';
         tfoot.innerHTML = '';
         return;
       }
+
+      const renderSplitMetricCells = (val, total, numClass, pctClass, padY = 'py-2') => {
+        const num = Number(val || 0);
+        const tot = Number(total || 0);
+        const pct = tot > 0 ? ((num * 100) / tot).toFixed(2) : '0.00';
+        return `
+          <td class="${padY} pl-3 pr-1.5 text-right font-mono font-semibold ${numClass} whitespace-nowrap">${formatInt(num)}</td>
+          <td class="${padY} pl-1.5 pr-3 text-left font-mono text-[11px] ${pctClass} whitespace-nowrap border-r border-slate-200/80">${pct}%</td>
+        `;
+      };
 
       tbody.innerHTML = filteredRows.map((r, i) => {
         const pct = Number(r.persen_selesai || 0);
@@ -456,10 +466,10 @@
             <td class="py-2 px-3 text-center text-slate-400 font-mono">${i + 1}</td>
             <td class="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(r.site)}</td>
             <td class="py-2 px-3 font-bold text-blue-700 hover:underline whitespace-nowrap">${escapeHtml(r.mekanik)}</td>
-            <td class="py-2 px-3 text-right font-mono font-bold text-slate-800">${formatInt(r.total_pekerjaan)}</td>
-            <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">${formatInt(r.sesuai)}</td>
-            <td class="py-2 px-3 text-right font-mono font-semibold text-rose-700">${formatInt(r.lewat)}</td>
-            <td class="py-2 px-3 text-right font-mono font-semibold text-amber-700">${formatInt(r.belum)}</td>
+            <td class="py-2 px-3 text-right font-mono font-bold text-slate-800 border-r border-slate-200/80">${formatInt(r.total_pekerjaan)}</td>
+            ${renderSplitMetricCells(r.sesuai, r.total_pekerjaan, 'text-emerald-700', 'text-emerald-600/80')}
+            ${renderSplitMetricCells(r.lewat, r.total_pekerjaan, 'text-rose-700', 'text-rose-600/80')}
+            ${renderSplitMetricCells(r.belum, r.total_pekerjaan, 'text-amber-700', 'text-amber-600/80')}
             <td class="py-2 px-3 text-right whitespace-nowrap">
               <span class="inline-block px-2 py-0.5 rounded-full border font-mono font-bold text-[11px] ${pctBadgeClass}">${pctText}</span>
             </td>
@@ -475,10 +485,10 @@
       tfoot.innerHTML = `
         <tr>
           <td colspan="3" class="py-2.5 px-3 text-right uppercase tracking-wider text-slate-600">Grand Total</td>
-          <td class="py-2.5 px-3 text-right font-mono text-slate-900">${formatInt(sumTotal)}</td>
-          <td class="py-2.5 px-3 text-right font-mono text-emerald-700">${formatInt(sumSesuai)}</td>
-          <td class="py-2.5 px-3 text-right font-mono text-rose-700">${formatInt(sumLewat)}</td>
-          <td class="py-2.5 px-3 text-right font-mono text-amber-700">${formatInt(sumBelum)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-900 border-r border-slate-200/80">${formatInt(sumTotal)}</td>
+          ${renderSplitMetricCells(sumSesuai, sumTotal, 'text-emerald-700', 'text-emerald-700', 'py-2.5')}
+          ${renderSplitMetricCells(sumLewat, sumTotal, 'text-rose-700', 'text-rose-700', 'py-2.5')}
+          ${renderSplitMetricCells(sumBelum, sumTotal, 'text-amber-700', 'text-amber-700', 'py-2.5')}
           <td class="py-2.5 px-3 text-right font-mono text-indigo-700">${avgPersen}%</td>
           <td class="py-2.5 px-3"></td>
         </tr>
