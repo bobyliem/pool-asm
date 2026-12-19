@@ -100,7 +100,7 @@
         <div onclick="switchStatusTab('ALL')" id="statusCard_ALL"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between ring-2 ring-blue-500 border-blue-500">
           <div class="flex justify-between items-center mb-1 gap-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Semua Ban (Normal + Masuk Site - Keluar Site) | Total Asal (Normal + Keluar Site)">Semua Ban(<span id="badge_ALL_physical" class="font-mono text-emerald-700">0</span>)</span>
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Semua Ban (Normal + Masuk Site) | Total Asal (Normal + Keluar Site)">Semua Ban(<span id="badge_ALL_physical" class="font-mono text-emerald-700">0</span>)</span>
             <span id="badge_ALL" class="bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
@@ -694,7 +694,7 @@
       });
 
       const normalCount = counts.ALL - allKeluarCount;
-      document.getElementById('badge_ALL_physical').innerText = normalCount + allMasukCount - allKeluarCount;
+      document.getElementById('badge_ALL_physical').innerText = normalCount + allMasukCount;
       document.getElementById('badge_ALL').innerText = counts.ALL;
       document.getElementById('sub_ALL_normal').innerText = normalCount;
       document.getElementById('sub_ALL_masuk').innerText = allMasukCount;
