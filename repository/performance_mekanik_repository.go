@@ -39,16 +39,16 @@ func (r *performanceMekanikRepository) GetSummary(tglAwal, tglAkhir, area string
 				, 1 AS dt
 				, CASE WHEN TIMESTAMPDIFF(MINUTE, sod.startedAt, sod.finishedAt) > sod.estimated_time THEN 1 ELSE 0 END AS lewat
 				, CASE WHEN TIMESTAMPDIFF(MINUTE, sod.startedAt, sod.finishedAt) <= sod.estimated_time THEN 1 ELSE 0 END AS sesuai
-				, CASE WHEN sod.estimated_time IS NULL THEN 1 ELSE 0 END AS belum
+				, CASE WHEN sod.estimated_time IS NULL OR sod.finishedAt IS NULL THEN 1 ELSE 0 END AS belum
 			FROM workshop.service_orders so
 			LEFT JOIN workshop.service_order_details sod ON so.id = sod.serviceOrderId
 			LEFT JOIN workshop.users u ON sod.mechanicId = u.id
 			LEFT JOIN workshop.sites st ON so.siteId = st.id
 			WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
 				AND (
-					DATE(so.releasedAt) BETWEEN ? AND ?
-					OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= ?)
-					OR DATE(so.completedAt) BETWEEN ? AND ?
+					DATE(sod.startedAt) BETWEEN ? AND ?
+					OR (DATE(sod.finishedAt) IS NULL AND DATE(sod.startedAt) <= ?)
+					OR DATE(sod.finishedAt) BETWEEN ? AND ?
 				)
 		) AS dt
 		WHERE (? = '' OR ? = 'ALL' OR site = ?)
@@ -73,12 +73,17 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 			, IFNULL(DATE_FORMAT(mulai, '%d-%b-%Y %H:%i'), '-') AS mulai
 			, IFNULL(DATE_FORMAT(selesai, '%d-%b-%Y %H:%i'), '-') AS selesai
 			, estimasi
-			, CASE WHEN krj-off < 0 THEN estimasi ELSE krj-off END AS durasiKrj
 			, CASE
+				WHEN selesai IS NULL THEN NULL
+				WHEN krj-off < 0 THEN estimasi
+				ELSE krj-off
+			END AS durasiKrj
+			, CASE
+				WHEN estimasi IS NULL THEN 'BelumEstimasi'
 				WHEN krj-off < 0 THEN 'SesuaiEstimasi'
 				WHEN estimasi >= (krj-off) THEN 'SesuaiEstimasi'
 				WHEN estimasi < (krj-off) THEN 'LewatEstimasi'
-				ELSE 'BelumEstimasi'
+				ELSE 'BelumSelesai'
 			END AS status_estimasi
 		FROM (
 			SELECT IFNULL(st.name, '-') AS site
