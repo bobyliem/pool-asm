@@ -109,7 +109,7 @@ func (s *cronService) seedDefaultJobs() {
 		{
 			JobKey:   "wa_pending_harian",
 			Nama:     "CRON - Pending Harian WA",
-			Desc:     "Broadcast rekap SPK pending harian ke WhatsApp user divisi OPS",
+			Desc:     "Broadcast rekap SPK pending harian ke penerima terdaftar di wa_schedule_recipients",
 			CronExpr: "0 8,13,17 * * *",
 			IsActive: 0,
 			NotifyWA: 1,
@@ -428,7 +428,7 @@ func (s *cronService) executeJob(jobKey string) {
 			success = false
 			resultMsg = "WhatsApp Bot belum diinisialisasi"
 		} else {
-			success, jml, resultMsg = s.executePendingHarianBroadcast()
+			success, jml, resultMsg = s.executePendingHarianBroadcast(job.ID)
 		}
 
 	case "wa_schedule_reminder":
@@ -536,59 +536,64 @@ func (s *cronService) waitForStockpileSync() (bool, int, string) {
 	}
 }
 
-func (s *cronService) executePendingHarianBroadcast() (bool, int, string) {
-	msgText := s.waNotifier.GetPendingHarianMessage()
-	if strings.TrimSpace(msgText) == "" {
-		return false, 0, "Gagal mendapatkan konten pending harian"
+func (s *cronService) executePendingHarianBroadcast(cronJobID int) (bool, int, string) {
+	// 1. Ambil template PENDING_HARIAN jika ada di wa_templates (fallback ke "{{pending_harian}}")
+	tplBody := "{{pending_harian}}"
+	tplKode := "PENDING_HARIAN"
+	var tpl models.WaTemplate
+	if err := s.db.Where("kode = ? AND is_active = 1", tplKode).First(&tpl).Error; err == nil && strings.TrimSpace(tpl.MessageBody) != "" {
+		tplBody = tpl.MessageBody
 	}
 
-	// Query nomor dari tabel users yang field divisinya mengandung 'OPS'
-	var targetUsers []struct {
-		Nama   string `gorm:"column:nama"`
-		NoHp   string `gorm:"column:no_hp"`
-		Divisi string `gorm:"column:divisi"`
-	}
-
-	err := s.db.Table("users").
-		Select("nama, no_hp, divisi").
-		Where("UPPER(divisi) LIKE ? AND no_hp IS NOT NULL AND no_hp != '' AND no_hp != '0'", "%OPS%").
-		Find(&targetUsers).Error
-
+	// 2. Query penerima aktif dari wa_schedule_recipients (berdasarkan cron_id atau jadwal template PENDING_HARIAN)
+	var recipients []models.WaScheduleRecipient
+	err := s.db.Where(
+		"is_active = 1 AND (cron_id = ? OR schedule_id IN (SELECT s.id FROM wa_schedules s JOIN wa_templates t ON t.id = s.template_id WHERE t.kode = ?))",
+		cronJobID, tplKode,
+	).Order("id ASC").Find(&recipients).Error
 	if err != nil {
-		return false, 0, fmt.Sprintf("Gagal query tabel users: %v", err)
+		return false, 0, fmt.Sprintf("Gagal query wa_schedule_recipients: %v", err)
 	}
 
-	if len(targetUsers) == 0 {
-		return true, 0, "Selesai: Tidak ada nomor user dengan divisi OPS ditemukan di tabel users"
+	if len(recipients) == 0 {
+		return false, 0, fmt.Sprintf("Tidak ada target aktif di wa_schedule_recipients untuk Pending Harian (cron_id = %d)", cronJobID)
 	}
 
+	nowWIB := time.Now().In(s.wibLoc)
+	cache := &waRenderCache{}
 	sentCount := 0
 	var failedList []string
 
-	for _, u := range targetUsers {
-		phone := strings.TrimSpace(u.NoHp)
-		if phone == "" {
+	for _, r := range recipients {
+		target := strings.TrimSpace(r.ChatID)
+		if target == "" {
 			continue
 		}
 
-		if err := s.waNotifier.SendMessage(phone, msgText); err != nil {
-			log.Printf("[CronService] Gagal kirim WA pending harian ke %s (%s): %v", u.Nama, phone, err)
-			failedList = append(failedList, fmt.Sprintf("%s (%v)", phone, err))
+		msgText := s.renderWaTemplate(tplBody, r, nowWIB, tplKode, cache)
+		if strings.TrimSpace(msgText) == "" {
+			failedList = append(failedList, fmt.Sprintf("%s (konten pesan kosong)", target))
+			continue
+		}
+
+		if err := s.waNotifier.SendMessage(target, msgText); err != nil {
+			log.Printf("[CronService] Gagal kirim WA pending harian ke %s (%s): %v", r.RecipientName, target, err)
+			failedList = append(failedList, fmt.Sprintf("%s (%v)", target, err))
 		} else {
 			sentCount++
-			log.Printf("[CronService] Berhasil kirim WA pending harian ke %s (%s)", u.Nama, phone)
+			log.Printf("[CronService] Berhasil kirim WA pending harian ke %s (%s)", r.RecipientName, target)
 		}
 		time.Sleep(500 * time.Millisecond) // Jeda antar pesan untuk stabilitas
 	}
 
 	if len(failedList) > 0 {
 		if sentCount == 0 {
-			return false, 0, fmt.Sprintf("Gagal kirim ke semua nomor OPS: %s", strings.Join(failedList, ", "))
+			return false, 0, fmt.Sprintf("Gagal kirim ke semua penerima (%s)", strings.Join(failedList, ", "))
 		}
-		return true, sentCount, fmt.Sprintf("Terkirim ke %d/%d nomor OPS (Gagal: %s)", sentCount, len(targetUsers), strings.Join(failedList, ", "))
+		return true, sentCount, fmt.Sprintf("Terkirim ke %d/%d penerima (Gagal: %s)", sentCount, len(recipients), strings.Join(failedList, ", "))
 	}
 
-	return true, sentCount, fmt.Sprintf("Sukses terkirim ke seluruh %d nomor user divisi OPS", sentCount)
+	return true, sentCount, fmt.Sprintf("Pending Harian berhasil dikirim ke %d target WhatsApp", sentCount)
 }
 
 func (s *cronService) syncLaporanPagiRecipient() {
@@ -945,11 +950,14 @@ func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, stri
 		}
 
 		templateContent := ""
+		templateKode := ""
 		if sched.Template != nil {
 			templateContent = sched.Template.MessageBody
+			templateKode = sched.Template.Kode
 		}
 
 		scheduledFor := *sched.NextRunAt
+		renderCache := &waRenderCache{}
 
 		for _, recip := range recipients {
 			// 1. Idempotency Guard: Cek apakah kombinasi (schedule_id, recipient_id, scheduled_for) sudah ada di wa_dispatch_logs
@@ -963,41 +971,7 @@ func (s *cronService) executeWaScheduleReminders(now time.Time) (bool, int, stri
 			}
 
 			// 2. Render Template
-			msg := templateContent
-			// Dynamic placeholder resolver for solar reports
-			if strings.Contains(msg, "{{status_solar_pagi}}") {
-				msg = strings.ReplaceAll(msg, "{{status_solar_pagi}}", s.buildSolarStatusReport("pagi"))
-			}
-			if strings.Contains(msg, "{{status_solar_sore}}") {
-				msg = strings.ReplaceAll(msg, "{{status_solar_sore}}", s.buildSolarStatusReport("sore"))
-			}
-			if strings.Contains(msg, "{{status_laporan_solar}}") || strings.Contains(msg, "{{laporan_unit}}") {
-				mode := "pagi"
-				if scheduledFor.Hour() >= 15 || (sched.Template != nil && strings.Contains(strings.ToLower(sched.Template.Kode), "sore")) {
-					mode = "sore"
-				}
-				reportText := s.buildSolarStatusReport(mode)
-				msg = strings.ReplaceAll(msg, "{{status_laporan_solar}}", reportText)
-				msg = strings.ReplaceAll(msg, "{{laporan_unit}}", reportText)
-			}
-			msg = strings.ReplaceAll(msg, "{{name}}", recip.RecipientName)
-			msg = strings.ReplaceAll(msg, "{{nama}}", recip.RecipientName)
-			msg = strings.ReplaceAll(msg, "{{target}}", recip.ChatID)
-			msg = strings.ReplaceAll(msg, "{{time}}", scheduledFor.Format("15:04"))
-			msg = strings.ReplaceAll(msg, "{{jam}}", scheduledFor.Format("15:04"))
-			msg = strings.ReplaceAll(msg, "{{date}}", scheduledFor.Format("02/01/2006"))
-			msg = strings.ReplaceAll(msg, "{{tanggal}}", scheduledFor.Format("02/01/2006"))
-
-			// Replace params dari payload_json jika ada
-			if recip.PayloadJSON != nil && *recip.PayloadJSON != "" {
-				var params map[string]interface{}
-				if err := json.Unmarshal([]byte(*recip.PayloadJSON), &params); err == nil {
-					for k, v := range params {
-						placeholder := fmt.Sprintf("{{%s}}", k)
-						msg = strings.ReplaceAll(msg, placeholder, fmt.Sprintf("%v", v))
-					}
-				}
-			}
+			msg := s.renderWaTemplate(templateContent, recip, scheduledFor, templateKode, renderCache)
 
 			// 3. Kirim pesan WhatsApp
 			sendErr := s.waNotifier.SendMessage(recip.ChatID, msg)
@@ -1120,4 +1094,84 @@ func (s *cronService) buildSolarStatusReport(mode string) string {
 	}
 
 	return header + strings.Join(sections, "\n----------\n")
+}
+
+type waRenderCache struct {
+	pendingHarian *string
+	solarPagi     *string
+	solarSore     *string
+}
+
+func (s *cronService) renderWaTemplate(templateBody string, recip models.WaScheduleRecipient, scheduledFor time.Time, templateKode string, cache *waRenderCache) string {
+	msg := templateBody
+	if cache == nil {
+		cache = &waRenderCache{}
+	}
+
+	if strings.Contains(msg, "{{pending_harian}}") {
+		if cache.pendingHarian == nil && s.waNotifier != nil {
+			txt := s.waNotifier.GetPendingHarianMessage()
+			cache.pendingHarian = &txt
+		}
+		if cache.pendingHarian != nil {
+			msg = strings.ReplaceAll(msg, "{{pending_harian}}", *cache.pendingHarian)
+		}
+	}
+	if strings.Contains(msg, "{{status_solar_pagi}}") {
+		if cache.solarPagi == nil {
+			txt := s.buildSolarStatusReport("pagi")
+			cache.solarPagi = &txt
+		}
+		msg = strings.ReplaceAll(msg, "{{status_solar_pagi}}", *cache.solarPagi)
+	}
+	if strings.Contains(msg, "{{status_solar_sore}}") {
+		if cache.solarSore == nil {
+			txt := s.buildSolarStatusReport("sore")
+			cache.solarSore = &txt
+		}
+		msg = strings.ReplaceAll(msg, "{{status_solar_sore}}", *cache.solarSore)
+	}
+	if strings.Contains(msg, "{{status_laporan_solar}}") || strings.Contains(msg, "{{laporan_unit}}") {
+		mode := "pagi"
+		if scheduledFor.Hour() >= 15 || strings.Contains(strings.ToLower(templateKode), "sore") {
+			mode = "sore"
+		}
+		var reportText string
+		if mode == "sore" {
+			if cache.solarSore == nil {
+				txt := s.buildSolarStatusReport("sore")
+				cache.solarSore = &txt
+			}
+			reportText = *cache.solarSore
+		} else {
+			if cache.solarPagi == nil {
+				txt := s.buildSolarStatusReport("pagi")
+				cache.solarPagi = &txt
+			}
+			reportText = *cache.solarPagi
+		}
+		msg = strings.ReplaceAll(msg, "{{status_laporan_solar}}", reportText)
+		msg = strings.ReplaceAll(msg, "{{laporan_unit}}", reportText)
+	}
+
+	msg = strings.ReplaceAll(msg, "{{name}}", recip.RecipientName)
+	msg = strings.ReplaceAll(msg, "{{nama}}", recip.RecipientName)
+	msg = strings.ReplaceAll(msg, "{{target}}", recip.ChatID)
+	msg = strings.ReplaceAll(msg, "{{time}}", scheduledFor.Format("15:04"))
+	msg = strings.ReplaceAll(msg, "{{jam}}", scheduledFor.Format("15:04"))
+	msg = strings.ReplaceAll(msg, "{{date}}", scheduledFor.Format("02/01/2006"))
+	msg = strings.ReplaceAll(msg, "{{tanggal}}", scheduledFor.Format("02/01/2006"))
+
+	// Replace params dari payload_json jika ada
+	if recip.PayloadJSON != nil && *recip.PayloadJSON != "" {
+		var params map[string]interface{}
+		if err := json.Unmarshal([]byte(*recip.PayloadJSON), &params); err == nil {
+			for k, v := range params {
+				placeholder := fmt.Sprintf("{{%s}}", k)
+				msg = strings.ReplaceAll(msg, placeholder, fmt.Sprintf("%v", v))
+			}
+		}
+	}
+
+	return msg
 }
