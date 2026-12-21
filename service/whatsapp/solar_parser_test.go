@@ -913,3 +913,31 @@ func TestHandleCommandNopolBanStoring(t *testing.T) {
 		t.Fatalf("Output /nopol B 9026 IR seharusnya tidak menampilkan BAN STORING: %s", outWithoutBan)
 	}
 }
+
+func TestHandleCommandSpkPrior(t *testing.T) {
+	dsnHo := "boby:Boby@150926@tcp(10.2.1.2:3306)/workshop?charset=utf8mb4&parseTime=True&loc=Local&timeout=5s"
+	dbHo, err := gorm.Open(mysql.Open(dsnHo), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("Failed to connect HO DB: %v", err)
+	}
+
+	outAll := whatsapp.HandleCommandSpkPrior(dbHo, "")
+	t.Logf("\n=== /spkprior (ALL) ===\n%s", outAll)
+	if !strings.Contains(outAll, "==========\n*CICANGKAL*\n==========") {
+		t.Fatalf("Output /spkprior (all) tidak memuat header *CICANGKAL*: %s", outAll)
+	}
+
+	outCck := whatsapp.HandleCommandSpkPrior(dbHo, "cicangkal")
+	t.Logf("\n=== /spkprior cicangkal ===\n%s", outCck)
+	if !strings.Contains(outCck, "==========\n*CICANGKAL*\n==========") {
+		t.Fatalf("Output /spkprior cicangkal tidak memuat header *CICANGKAL*: %s", outCck)
+	}
+	if strings.Contains(outCck, "*CILEGON*") || strings.Contains(outCck, "*LAMPUNG*") {
+		t.Fatalf("Output /spkprior cicangkal seharusnya hanya menampilkan Cicangkal: %s", outCck)
+	}
+
+	outUnknown := whatsapp.HandleCommandSpkPrior(dbHo, "SITE-TIDAK-ADA")
+	if !strings.Contains(outUnknown, "Tidak ada data SPK prioritas") {
+		t.Fatalf("Output /spkprior site tidak ada tidak sesuai: %s", outUnknown)
+	}
+}

@@ -30,6 +30,7 @@ type WhatsAppBot struct {
 	client      *whatsmeow.Client
 	container   *sqlstore.Container
 	dbCsv       *gorm.DB
+	dbHo        *gorm.DB
 	syncService service.CsvSyncService
 
 	qrText     string
@@ -41,9 +42,10 @@ type WhatsAppBot struct {
 	mu       sync.RWMutex
 }
 
-func NewWhatsAppBot(dbCsv *gorm.DB, syncService service.CsvSyncService) *WhatsAppBot {
+func NewWhatsAppBot(dbCsv, dbHo *gorm.DB, syncService service.CsvSyncService) *WhatsAppBot {
 	return &WhatsAppBot{
 		dbCsv:       dbCsv,
+		dbHo:        dbHo,
 		syncService: syncService,
 	}
 }
@@ -466,6 +468,11 @@ func (b *WhatsAppBot) GetLaporanSolarSoreMessage() string {
 	return HandleCommandLaporanSolarSore(b.dbCsv)
 }
 
+// GetSpkPriorMessage menghasilkan pesan rekap prioritas SPK mekanik dari DB HO (sama dengan /spkprior [site])
+func (b *WhatsAppBot) GetSpkPriorMessage(site string) string {
+	return HandleCommandSpkPrior(b.dbHo, site)
+}
+
 // extractMessageBody mengekstrak isi teks pesan dari berbagai wrapper pesan whatsmeow (termasuk caption gambar/foto, video, dokumen, maupun disappearing / ephemeral message)
 func extractMessageBody(msg *waProto.Message) string {
 	if msg == nil {
@@ -697,7 +704,7 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 		"/help": true, "/bantuan": true, "/helpadmin": true, "/bantuanadmin": true,
 		"/laporansolarpagi": true, "/laporanpagisolar": true,
 		"/laporansolarsore": true, "/laporansoresolar": true,
-		"/unit": true,
+		"/unit": true, "/spkprior": true,
 	}
 
 	if protectedCommands[command] {
@@ -756,6 +763,9 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 
 	case "/unit":
 		reply = HandleCommandUnit(b.dbCsv, parameter)
+
+	case "/spkprior":
+		reply = HandleCommandSpkPrior(b.dbHo, parameter)
 
 	case "/registrasi":
 		reply = HandleCommandRegistrasi(b.dbCsv, b, senderJID, senderPhone, parameter)

@@ -36,7 +36,7 @@ func main() {
 	var waBot *whatsapp.WhatsAppBot
 	if dbCsv != nil {
 		csvSyncSvc := service.NewCsvSyncService(dbCsv)
-		waBot = whatsapp.NewWhatsAppBot(dbCsv, csvSyncSvc)
+		waBot = whatsapp.NewWhatsAppBot(dbCsv, dbHo, csvSyncSvc)
 		go func() {
 			if err := waBot.Start(); err != nil {
 				log.Printf("Warning: WhatsApp Bot error: %v\n", err)

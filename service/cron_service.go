@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ type WhatsAppNotifier interface {
 	GetPendingHarianMessage() string
 	GetLaporanSolarPagiMessage() string
 	GetLaporanSolarSoreMessage() string
+	GetSpkPriorMessage(site string) string
 }
 
 type CronService interface {
@@ -135,6 +137,38 @@ func (s *cronService) seedDefaultJobs() {
 			Nama:     "CRON - WA Schedule Reminder",
 			Desc:     "Memeriksa dan mengirim pesan pengingat WhatsApp sesuai jadwal dan template",
 			CronExpr: "* * * * *",
+			IsActive: 1,
+			NotifyWA: 0,
+		},
+		{
+			JobKey:   "spk_prior_all",
+			Nama:     "CRON - Prior SPK All Site",
+			Desc:     "Broadcast prioritas SPK mekanik semua site ke penerima terdaftar di wa_schedule_recipients",
+			CronExpr: "0 6-18 * * *",
+			IsActive: 1,
+			NotifyWA: 0,
+		},
+		{
+			JobKey:   "spk_prior_cicangkal",
+			Nama:     "CRON - Prior SPK Cicangkal",
+			Desc:     "Broadcast prioritas SPK mekanik site Cicangkal ke penerima terdaftar di wa_schedule_recipients",
+			CronExpr: "0 6-18 * * *",
+			IsActive: 1,
+			NotifyWA: 0,
+		},
+		{
+			JobKey:   "spk_prior_cilegon",
+			Nama:     "CRON - Prior SPK Cilegon",
+			Desc:     "Broadcast prioritas SPK mekanik site Cilegon ke penerima terdaftar di wa_schedule_recipients",
+			CronExpr: "0 6-18 * * *",
+			IsActive: 1,
+			NotifyWA: 0,
+		},
+		{
+			JobKey:   "spk_prior_lampung",
+			Nama:     "CRON - Prior SPK Lampung",
+			Desc:     "Broadcast prioritas SPK mekanik site Lampung ke penerima terdaftar di wa_schedule_recipients",
+			CronExpr: "0 6-18 * * *",
 			IsActive: 1,
 			NotifyWA: 0,
 		},
@@ -439,6 +473,38 @@ func (s *cronService) executeJob(jobKey string) {
 			success, jml, resultMsg = s.executeWaScheduleReminders(now)
 		}
 
+	case "spk_prior_all":
+		if s.waNotifier == nil {
+			success = false
+			resultMsg = "WhatsApp Bot belum diinisialisasi"
+		} else {
+			success, jml, resultMsg = s.executeSpkPriorBroadcast(job.ID, "", "SPK_PRIOR_ALL")
+		}
+
+	case "spk_prior_cicangkal":
+		if s.waNotifier == nil {
+			success = false
+			resultMsg = "WhatsApp Bot belum diinisialisasi"
+		} else {
+			success, jml, resultMsg = s.executeSpkPriorBroadcast(job.ID, "Cicangkal", "SPK_PRIOR_CICANGKAL")
+		}
+
+	case "spk_prior_cilegon":
+		if s.waNotifier == nil {
+			success = false
+			resultMsg = "WhatsApp Bot belum diinisialisasi"
+		} else {
+			success, jml, resultMsg = s.executeSpkPriorBroadcast(job.ID, "Cilegon", "SPK_PRIOR_CILEGON")
+		}
+
+	case "spk_prior_lampung":
+		if s.waNotifier == nil {
+			success = false
+			resultMsg = "WhatsApp Bot belum diinisialisasi"
+		} else {
+			success, jml, resultMsg = s.executeSpkPriorBroadcast(job.ID, "Lampung", "SPK_PRIOR_LAMPUNG")
+		}
+
 	default:
 		success = false
 		resultMsg = fmt.Sprintf("Handler untuk job key '%s' tidak ditemukan", jobKey)
@@ -537,15 +603,26 @@ func (s *cronService) waitForStockpileSync() (bool, int, string) {
 }
 
 func (s *cronService) executePendingHarianBroadcast(cronJobID int) (bool, int, string) {
-	// 1. Ambil template PENDING_HARIAN jika ada di wa_templates (fallback ke "{{pending_harian}}")
-	tplBody := "{{pending_harian}}"
-	tplKode := "PENDING_HARIAN"
+	return s.executeTemplateRecipientBroadcast(cronJobID, "PENDING_HARIAN", "{{pending_harian}}", "Pending Harian")
+}
+
+func (s *cronService) executeSpkPriorBroadcast(cronJobID int, site, tplKode string) (bool, int, string) {
+	defaultBody := "{{spkprior}}"
+	label := "Prior SPK All Site"
+	if strings.TrimSpace(site) != "" {
+		defaultBody = fmt.Sprintf("{{spkprior:%s}}", strings.TrimSpace(site))
+		label = "Prior SPK " + strings.TrimSpace(site)
+	}
+	return s.executeTemplateRecipientBroadcast(cronJobID, tplKode, defaultBody, label)
+}
+
+func (s *cronService) executeTemplateRecipientBroadcast(cronJobID int, tplKode, defaultBody, label string) (bool, int, string) {
+	tplBody := defaultBody
 	var tpl models.WaTemplate
 	if err := s.db.Where("kode = ? AND is_active = 1", tplKode).First(&tpl).Error; err == nil && strings.TrimSpace(tpl.MessageBody) != "" {
 		tplBody = tpl.MessageBody
 	}
 
-	// 2. Query penerima aktif dari wa_schedule_recipients (berdasarkan cron_id atau jadwal template PENDING_HARIAN)
 	var recipients []models.WaScheduleRecipient
 	err := s.db.Where(
 		"is_active = 1 AND (cron_id = ? OR schedule_id IN (SELECT s.id FROM wa_schedules s JOIN wa_templates t ON t.id = s.template_id WHERE t.kode = ?))",
@@ -556,7 +633,7 @@ func (s *cronService) executePendingHarianBroadcast(cronJobID int) (bool, int, s
 	}
 
 	if len(recipients) == 0 {
-		return false, 0, fmt.Sprintf("Tidak ada target aktif di wa_schedule_recipients untuk Pending Harian (cron_id = %d)", cronJobID)
+		return false, 0, fmt.Sprintf("Tidak ada target aktif di wa_schedule_recipients untuk %s (cron_id = %d)", label, cronJobID)
 	}
 
 	nowWIB := time.Now().In(s.wibLoc)
@@ -571,19 +648,23 @@ func (s *cronService) executePendingHarianBroadcast(cronJobID int) (bool, int, s
 		}
 
 		msgText := s.renderWaTemplate(tplBody, r, nowWIB, tplKode, cache)
-		if strings.TrimSpace(msgText) == "" {
-			failedList = append(failedList, fmt.Sprintf("%s (konten pesan kosong)", target))
+		if strings.TrimSpace(msgText) == "" || strings.HasPrefix(msgText, "⚠️") || strings.HasPrefix(msgText, "❌") {
+			errReason := strings.TrimSpace(msgText)
+			if errReason == "" {
+				errReason = "konten pesan kosong"
+			}
+			failedList = append(failedList, fmt.Sprintf("%s (%s)", target, errReason))
 			continue
 		}
 
 		if err := s.waNotifier.SendMessage(target, msgText); err != nil {
-			log.Printf("[CronService] Gagal kirim WA pending harian ke %s (%s): %v", r.RecipientName, target, err)
+			log.Printf("[CronService] Gagal kirim %s ke %s (%s): %v", label, r.RecipientName, target, err)
 			failedList = append(failedList, fmt.Sprintf("%s (%v)", target, err))
 		} else {
 			sentCount++
-			log.Printf("[CronService] Berhasil kirim WA pending harian ke %s (%s)", r.RecipientName, target)
+			log.Printf("[CronService] Berhasil kirim %s ke %s (%s)", label, r.RecipientName, target)
 		}
-		time.Sleep(500 * time.Millisecond) // Jeda antar pesan untuk stabilitas
+		time.Sleep(500 * time.Millisecond)
 	}
 
 	if len(failedList) > 0 {
@@ -593,7 +674,7 @@ func (s *cronService) executePendingHarianBroadcast(cronJobID int) (bool, int, s
 		return true, sentCount, fmt.Sprintf("Terkirim ke %d/%d penerima (Gagal: %s)", sentCount, len(recipients), strings.Join(failedList, ", "))
 	}
 
-	return true, sentCount, fmt.Sprintf("Pending Harian berhasil dikirim ke %d target WhatsApp", sentCount)
+	return true, sentCount, fmt.Sprintf("%s berhasil dikirim ke %d target WhatsApp", label, sentCount)
 }
 
 func (s *cronService) syncLaporanPagiRecipient() {
@@ -1096,16 +1177,39 @@ func (s *cronService) buildSolarStatusReport(mode string) string {
 	return header + strings.Join(sections, "\n----------\n")
 }
 
+var reSpkPriorPlaceholder = regexp.MustCompile(`\{\{spkprior(?::([^}]+))?\}\}`)
+
 type waRenderCache struct {
 	pendingHarian *string
 	solarPagi     *string
 	solarSore     *string
+	spkPrior      map[string]string
 }
 
 func (s *cronService) renderWaTemplate(templateBody string, recip models.WaScheduleRecipient, scheduledFor time.Time, templateKode string, cache *waRenderCache) string {
 	msg := templateBody
 	if cache == nil {
 		cache = &waRenderCache{}
+	}
+
+	if strings.Contains(msg, "{{spkprior") && s.waNotifier != nil {
+		if cache.spkPrior == nil {
+			cache.spkPrior = make(map[string]string)
+		}
+		msg = reSpkPriorPlaceholder.ReplaceAllStringFunc(msg, func(match string) string {
+			sub := reSpkPriorPlaceholder.FindStringSubmatch(match)
+			siteArg := ""
+			if len(sub) > 1 {
+				siteArg = strings.TrimSpace(sub[1])
+			}
+			cacheKey := strings.ToLower(siteArg)
+			if val, exists := cache.spkPrior[cacheKey]; exists {
+				return val
+			}
+			val := s.waNotifier.GetSpkPriorMessage(siteArg)
+			cache.spkPrior[cacheKey] = val
+			return val
+		})
 	}
 
 	if strings.Contains(msg, "{{pending_harian}}") {

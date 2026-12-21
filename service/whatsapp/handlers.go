@@ -182,6 +182,183 @@ func HandleCommandNopol(db *gorm.DB, nopol string) string {
 	return result
 }
 
+// HandleCommandSpkPrior: /spkprior atau /spkprior [site]
+// Mengambil data prioritas SPK mekanik langsung dari database HO (workshop).
+func HandleCommandSpkPrior(dbHo *gorm.DB, parameter string) string {
+	if dbHo == nil {
+		return "⚠️ Database HO tidak terhubung."
+	}
+
+	siteFilter := strings.TrimSpace(parameter)
+	siteWhere := ""
+	var args []interface{}
+	if siteFilter != "" {
+		siteWhere = "AND LOWER(TRIM(site)) = LOWER(TRIM(?))"
+		args = append(args, siteFilter)
+	}
+
+	query := fmt.Sprintf(`
+SELECT site, noteMekanik, purpose, nopol, COALESCE(mekanik, '') AS mekanik
+FROM(
+	SELECT s.name AS site, so.number AS spk
+		, so.category_value AS purpose, v.plate_number AS nopol
+		, so.releasedAt AS bukaSpk, so.completedAt AS closeSpk
+		, u.name AS mekanik
+		, sod.startedAt AS mulai
+		, sod.estimated_time AS estWkt, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
+		, sod.finishedAt AS selesai
+		, CASE
+			WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai-TepatWaktu'
+			WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai-OverTime'
+			WHEN u.name IS NULL THEN '1.BelumAssign'
+			WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.OnProgress-OnSchedule'
+			WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.OnProgress-OverTime'
+			WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.NotStarted-Queue'
+			WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.NotStarted-OverTime'
+		END AS noteMekanik
+	FROM workshop.service_order_details sod
+	LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
+	LEFT JOIN workshop.sites s ON so.siteId = s.id
+	LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+	LEFT JOIN workshop.users u ON sod.mechanicId = u.id
+	WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
+		AND (so.completedAt IS NULL OR so.completedAt = CURDATE())
+		AND (so.releasedAt IS NULL OR so.completedAt IS NULL OR sod.startedAt IS NULL OR sod.finishedAt IS NULL)
+	ORDER BY s.id, noteMekanik
+)AS dt
+WHERE noteMekanik <> '7.Selesai-TepatWaktu' AND noteMekanik <> '6.Selesai-OverTime'
+	%s
+GROUP BY site, mekanik, purpose, nopol, noteMekanik
+ORDER BY site, noteMekanik, purpose, nopol
+`, siteWhere)
+
+	type spkPriorRow struct {
+		Site        string `gorm:"column:site"`
+		NoteMekanik string `gorm:"column:noteMekanik"`
+		Purpose     string `gorm:"column:purpose"`
+		Nopol       string `gorm:"column:nopol"`
+		Mekanik     string `gorm:"column:mekanik"`
+	}
+
+	var rows []spkPriorRow
+	if err := dbHo.Raw(query, args...).Scan(&rows).Error; err != nil {
+		return "❌ Gagal mengambil data SPK prioritas dari DB HO: " + err.Error()
+	}
+
+	if len(rows) == 0 {
+		if siteFilter != "" {
+			return fmt.Sprintf("ℹ️ Tidak ada data SPK prioritas untuk site *%s*.", strings.ToUpper(siteFilter))
+		}
+		return "ℹ️ Tidak ada data SPK prioritas saat ini."
+	}
+
+	type purposeGroup struct {
+		name  string
+		items []string
+	}
+	type noteGroup struct {
+		name         string
+		total        int
+		purposeOrder []string
+		purposes     map[string]*purposeGroup
+	}
+	type siteGroup struct {
+		name      string
+		noteOrder []string
+		notes     map[string]*noteGroup
+	}
+
+	siteOrder := make([]string, 0)
+	siteMap := make(map[string]*siteGroup)
+
+	for _, r := range rows {
+		siteName := strings.TrimSpace(r.Site)
+		if siteName == "" {
+			siteName = "LAIN-LAIN"
+		}
+		sg, ok := siteMap[siteName]
+		if !ok {
+			sg = &siteGroup{
+				name:      siteName,
+				noteOrder: make([]string, 0),
+				notes:     make(map[string]*noteGroup),
+			}
+			siteMap[siteName] = sg
+			siteOrder = append(siteOrder, siteName)
+		}
+
+		noteName := strings.TrimSpace(r.NoteMekanik)
+		if noteName == "" {
+			noteName = "Lainnya"
+		}
+		ng, ok := sg.notes[noteName]
+		if !ok {
+			ng = &noteGroup{
+				name:         noteName,
+				purposeOrder: make([]string, 0),
+				purposes:     make(map[string]*purposeGroup),
+			}
+			sg.notes[noteName] = ng
+			sg.noteOrder = append(sg.noteOrder, noteName)
+		}
+
+		purposeName := strings.TrimSpace(r.Purpose)
+		if purposeName == "" {
+			purposeName = "Lainnya"
+		}
+		pg, ok := ng.purposes[purposeName]
+		if !ok {
+			pg = &purposeGroup{
+				name:  purposeName,
+				items: make([]string, 0),
+			}
+			ng.purposes[purposeName] = pg
+			ng.purposeOrder = append(ng.purposeOrder, purposeName)
+		}
+
+		nopolStr := strings.TrimSpace(r.Nopol)
+		if nopolStr == "" {
+			nopolStr = "-"
+		}
+		mekanikStr := strings.TrimSpace(r.Mekanik)
+		itemLine := "* " + nopolStr
+		if mekanikStr != "" {
+			itemLine += fmt.Sprintf(" [%s]", mekanikStr)
+		}
+
+		pg.items = append(pg.items, itemLine)
+		ng.total++
+	}
+
+	var sb strings.Builder
+	for sIdx, sName := range siteOrder {
+		sg := siteMap[sName]
+		if sIdx > 0 {
+			sb.WriteString("\n\n")
+		}
+		sb.WriteString("==========\n")
+		sb.WriteString(fmt.Sprintf("*%s*\n", strings.ToUpper(sg.name)))
+		sb.WriteString("==========\n")
+
+		for nIdx, nName := range sg.noteOrder {
+			ng := sg.notes[nName]
+			if nIdx > 0 {
+				sb.WriteString("\n")
+			}
+			sb.WriteString(fmt.Sprintf("*%s (%d)*\n", ng.name, ng.total))
+			for _, pName := range ng.purposeOrder {
+				pg := ng.purposes[pName]
+				sb.WriteString(fmt.Sprintf("_%s (%d)_\n", pg.name, len(pg.items)))
+				for _, line := range pg.items {
+					sb.WriteString(line + "\n")
+				}
+			}
+		}
+	}
+
+	return strings.TrimSpace(sb.String())
+}
+
 // HandleCommandOmsetClosing: /omsetclosing
 func HandleCommandOmsetClosing(db *gorm.DB) string {
 	where := " WHERE DATE(completed_at) BETWEEN LAST_DAY(CURDATE() - INTERVAL 1 MONTH) + INTERVAL 1 DAY AND LAST_DAY(CURDATE()) "
@@ -1165,7 +1342,11 @@ Berikut perintah yang tersedia:
    Mengecek informasi unit solar (Area, HM, dan Sisa Solar).
    Contoh: ` + "`/unit KOB 05`" + `
 
-13. */help*
+13. */spkprior [site]*
+   Mengecek daftar prioritas SPK mekanik per status & kategori (keseluruhan atau per site).
+   Contoh: ` + "`/spkprior` atau `/spkprior cicangkal`" + `
+
+14. */help*
    Menampilkan daftar menu bantuan ini.`
 }
 
