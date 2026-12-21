@@ -126,7 +126,7 @@
         <div onclick="switchStatusTab('AVAILABLE')" id="statusCard_AVAILABLE"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
           <div class="flex justify-between items-center mb-1 gap-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Di Gudang + Masuk dari Site Lain">Available(<span id="badge_AVAILABLE_physical" class="font-mono text-emerald-700">0</span>)</span>
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Di Gudang + Masuk dari Site Lain">Di Gudang(<span id="badge_AVAILABLE_physical" class="font-mono text-emerald-700">0</span>)</span>
             <span id="badge_AVAILABLE" class="bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
@@ -155,7 +155,7 @@
         <div onclick="switchStatusTab('ON_STORING')" id="statusCard_ON_STORING"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
           <div class="flex justify-between items-center mb-1 gap-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Unit Dipinjam + Masuk dari Site Lain">On Storing(<span id="badge_ON_STORING_physical" class="font-mono text-amber-700">0</span>)</span>
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Unit Dipinjam + Masuk dari Site Lain">Mobil Storing(<span id="badge_ON_STORING_physical" class="font-mono text-amber-700">0</span>)</span>
             <span id="badge_ON_STORING" class="bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
@@ -176,7 +176,7 @@
         <div onclick="switchStatusTab('USED')" id="statusCard_USED"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
           <div class="flex justify-between items-center mb-1 gap-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Terpasang Permanen + Masuk dari Site Lain">Used(<span id="badge_USED_physical" class="font-mono text-blue-700">0</span>)</span>
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Terpasang Permanen + Masuk dari Site Lain">Dipakai(<span id="badge_USED_physical" class="font-mono text-blue-700">0</span>)</span>
             <span id="badge_USED" class="bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
@@ -197,7 +197,7 @@
         <div onclick="switchStatusTab('UNAVAILABLE')" id="statusCard_UNAVAILABLE"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
           <div class="flex justify-between items-center mb-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm">Unavailable</span>
+            <span class="font-bold text-slate-800 text-xs sm:text-sm">Rusak</span>
             <span id="badge_UNAVAILABLE" class="bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
@@ -458,10 +458,10 @@
     const STATUS_TABS = ['ALL', 'AVAILABLE', 'ON_STORING', 'USED', 'UNAVAILABLE', 'PINDAH_SITE'];
     const STATUS_LABELS = {
       ALL: 'Semua Ban',
-      AVAILABLE: 'Available',
-      ON_STORING: 'On Storing',
-      USED: 'Used',
-      UNAVAILABLE: 'Unavailable',
+      AVAILABLE: 'Di Gudang',
+      ON_STORING: 'Mobil Storing',
+      USED: 'Dipakai',
+      UNAVAILABLE: 'Rusak',
       PINDAH_SITE: 'Pindah Site'
     };
 
