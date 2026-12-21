@@ -69,7 +69,11 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 
 	var items []models.PerformanceMekanikDetailItem
 	query := `
-		SELECT site, mekanik, nopol, nobak, sku, prd
+		SELECT site, mekanik, nopol, nobak, sku
+			, CASE
+				WHEN sku = 'OTHER0017' AND LENGTH(TRIM(IFNULL(notes, ''))) > 0 THEN notes
+				ELSE prd
+			END AS prd
 			, IFNULL(DATE_FORMAT(mulai, '%d-%b-%Y %H:%i'), '-') AS mulai
 			, IFNULL(DATE_FORMAT(selesai, '%d-%b-%Y %H:%i'), '-') AS selesai
 			, estimasi
@@ -102,6 +106,7 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 					WHEN DAY(sod.startedAt) = DAY(sod.finishedAt) AND HOUR(sod.startedAt) <= 12 AND HOUR(sod.finishedAt) >= 13 THEN 60
 					ELSE 0
 				END AS off
+				, sod.notes
 			FROM workshop.service_orders so
 			LEFT JOIN workshop.service_order_details sod ON so.id = sod.serviceOrderId
 			LEFT JOIN workshop.services s ON sod.serviceId = s.id
