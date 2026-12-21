@@ -125,9 +125,9 @@
         <!-- CARD 2: AVAILABLE -->
         <div onclick="switchStatusTab('AVAILABLE')" id="statusCard_AVAILABLE"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
-          <div class="flex justify-between items-center mb-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm">Available</span>
-            <span id="badge_AVAILABLE" class="bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center">0</span>
+          <div class="flex justify-between items-center mb-1 gap-1">
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Di Gudang + Masuk dari Site Lain">Available(<span id="badge_AVAILABLE_physical" class="font-mono text-emerald-700">0</span>)</span>
+            <span id="badge_AVAILABLE" class="bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
             <div class="flex justify-between items-center text-slate-500">
@@ -154,9 +154,9 @@
         <!-- CARD 3: ON_STORING -->
         <div onclick="switchStatusTab('ON_STORING')" id="statusCard_ON_STORING"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
-          <div class="flex justify-between items-center mb-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm">On Storing</span>
-            <span id="badge_ON_STORING" class="bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center">0</span>
+          <div class="flex justify-between items-center mb-1 gap-1">
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Unit Dipinjam + Masuk dari Site Lain">On Storing(<span id="badge_ON_STORING_physical" class="font-mono text-amber-700">0</span>)</span>
+            <span id="badge_ON_STORING" class="bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
             <div class="flex justify-between items-center text-slate-500">
@@ -164,8 +164,10 @@
               <span id="sub_ON_STORING_count" class="font-mono font-semibold text-amber-700">0</span>
             </div>
             <div class="flex justify-between items-center font-medium text-slate-700">
-              <span>Status</span>
-              <span class="text-[9.5px] font-semibold text-amber-700">ON_STORING</span>
+              <span>Pindah Site</span>
+              <span class="inline-flex items-center gap-0.5 font-mono font-bold text-emerald-600" title="Masuk Site (dari site lain)">
+                <i class="fa-solid fa-arrow-down text-[9px]"></i><span id="sub_ON_STORING_masuk">0</span>
+              </span>
             </div>
           </div>
         </div>
@@ -173,9 +175,9 @@
         <!-- CARD 4: USED -->
         <div onclick="switchStatusTab('USED')" id="statusCard_USED"
              class="status-card bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs hover:border-blue-500 hover:shadow-sm cursor-pointer transition select-none flex flex-col justify-between">
-          <div class="flex justify-between items-center mb-1">
-            <span class="font-bold text-slate-800 text-xs sm:text-sm">Used</span>
-            <span id="badge_USED" class="bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center">0</span>
+          <div class="flex justify-between items-center mb-1 gap-1">
+            <span class="font-bold text-slate-800 text-xs sm:text-sm truncate" title="Terpasang Permanen + Masuk dari Site Lain">Used(<span id="badge_USED_physical" class="font-mono text-blue-700">0</span>)</span>
+            <span id="badge_USED" class="bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-xs min-w-[22px] text-center shrink-0">0</span>
           </div>
           <div class="text-[10px] text-slate-600 space-y-0.5">
             <div class="flex justify-between items-center text-slate-500">
@@ -183,8 +185,10 @@
               <span id="sub_USED_count" class="font-mono font-semibold text-blue-700">0</span>
             </div>
             <div class="flex justify-between items-center font-medium text-slate-700">
-              <span>Status</span>
-              <span class="text-[9.5px] font-semibold text-blue-700">USED</span>
+              <span>Pindah Site</span>
+              <span class="inline-flex items-center gap-0.5 font-mono font-bold text-emerald-600" title="Masuk Site (dari site lain)">
+                <i class="fa-solid fa-arrow-down text-[9px]"></i><span id="sub_USED_masuk">0</span>
+              </span>
             </div>
           </div>
         </div>
@@ -670,6 +674,8 @@
       let allMasukCount = 0;
       let allKeluarCount = 0;
       let availMasukCount = 0;
+      let onStoringMasukCount = 0;
+      let usedMasukCount = 0;
       let availKeluarCount = 0;
       let availGudangCount = 0;
 
@@ -687,8 +693,13 @@
       activeItems.forEach(item => {
         if (isMasukSiteItem(item)) {
           allMasukCount++;
-          if ((item.statuss || '').toUpperCase() === 'AVAILABLE') {
+          const st = (item.statuss || '').toUpperCase();
+          if (st === 'AVAILABLE') {
             availMasukCount++;
+          } else if (st === 'ON_STORING') {
+            onStoringMasukCount++;
+          } else if (st === 'USED') {
+            usedMasukCount++;
           }
         }
       });
@@ -700,16 +711,21 @@
       document.getElementById('sub_ALL_masuk').innerText = allMasukCount;
       document.getElementById('sub_ALL_keluar').innerText = allKeluarCount;
 
+      document.getElementById('badge_AVAILABLE_physical').innerText = availGudangCount + availMasukCount;
       document.getElementById('badge_AVAILABLE').innerText = counts.AVAILABLE;
       document.getElementById('sub_AVAILABLE_gudang').innerText = availGudangCount;
       document.getElementById('sub_AVAILABLE_masuk').innerText = availMasukCount;
       document.getElementById('sub_AVAILABLE_keluar').innerText = availKeluarCount;
 
+      document.getElementById('badge_ON_STORING_physical').innerText = counts.ON_STORING + onStoringMasukCount;
       document.getElementById('badge_ON_STORING').innerText = counts.ON_STORING;
       document.getElementById('sub_ON_STORING_count').innerText = counts.ON_STORING;
+      document.getElementById('sub_ON_STORING_masuk').innerText = onStoringMasukCount;
 
+      document.getElementById('badge_USED_physical').innerText = counts.USED + usedMasukCount;
       document.getElementById('badge_USED').innerText = counts.USED;
       document.getElementById('sub_USED_count').innerText = counts.USED;
+      document.getElementById('sub_USED_masuk').innerText = usedMasukCount;
 
       document.getElementById('badge_UNAVAILABLE').innerText = counts.UNAVAILABLE;
       document.getElementById('sub_UNAVAILABLE_count').innerText = counts.UNAVAILABLE;
