@@ -37,3 +37,18 @@ type CsvDashboardDataResponse struct {
 	Categories map[string][]CsvVisitorCategoryItem `json:"categories"`
 	LastUpdate string                              `json:"last_update"`
 }
+
+type CsvMechanicSiteCard struct {
+	Site    string `json:"site"`
+	Kosong  int    `json:"kosong"`
+	Bekerja int    `json:"bekerja"`
+}
+
+type CsvMechanicSiteDetailItem struct {
+	Site        string `gorm:"column:site" json:"site"`
+	Mekanik     string `gorm:"column:mekanik" json:"mekanik"`
+	BlmMulai    int    `gorm:"column:blmMulai" json:"blm_mulai"`
+	SdgKerja    int    `gorm:"column:sdgKerja" json:"sdg_kerja"`
+	Selesai     int    `gorm:"column:selesai" json:"selesai"`
+	StatusKerja string `gorm:"column:statusKerja" json:"status_kerja"`
+}

@@ -9,6 +9,8 @@ type CsvDashboardService interface {
 	GetVisitorSummary() (*models.DashboardVisitorSummary, error)
 	GetAreas() ([]string, error)
 	GetCategoryDashboardData(area string) (*models.CsvDashboardDataResponse, error)
+	GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error)
+	GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error)
 }
 
 type csvDashboardService struct {
@@ -29,4 +31,12 @@ func (s *csvDashboardService) GetAreas() ([]string, error) {
 
 func (s *csvDashboardService) GetCategoryDashboardData(area string) (*models.CsvDashboardDataResponse, error) {
 	return s.repo.GetCategoryDashboardData(area)
+}
+
+func (s *csvDashboardService) GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error) {
+	return s.repo.GetMechanicSiteCards()
+}
+
+func (s *csvDashboardService) GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error) {
+	return s.repo.GetMechanicSiteDetail(site)
 }

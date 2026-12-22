@@ -87,6 +87,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.StaticFile("/prj-csv/resume-per-kategori-detail", "./web/prj-csv/resume-per-kategori-detail.html")
 		pages.StaticFile("/prj-csv/spk-detail", "./web/prj-csv/spk-detail.html")
 		pages.StaticFile("/prj-csv/performance-mekanik", "./web/prj-csv/performance-mekanik.html")
+		pages.StaticFile("/prj-csv/mekanik-progress", "./web/prj-csv/mekanik-progress.html")
 		pages.StaticFile("/prj-csv/produksi/resume-per-hari", "./web/prj-csv/produksi/resume-per-hari.html")
 		pages.StaticFile("/prj-csv/resume-per-hari", "./web/prj-csv/produksi/resume-per-hari.html")
 		pages.StaticFile("/prj-csv/produksi/summary-per-driver", "./web/prj-csv/produksi/summary-per-driver.html")
@@ -139,6 +140,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 	var spkHandler *handler.SpkHandler
 	var warehouseHandler *handler.WarehouseHandler
 	var perfMekanikHandler *handler.PerformanceMekanikHandler
+	var mekanikProgressHandler *handler.MekanikProgressHandler
 
 	if dbHo != nil {
 		hoDashboardRepo := repository.NewDashboardRepository(dbHo)
@@ -146,18 +148,21 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		spkRepo := repository.NewSpkRepository(dbHo)
 		warehouseRepo := repository.NewWarehouseRepository(dbHo)
 		perfMekanikRepo := repository.NewPerformanceMekanikRepository(dbHo)
+		mekanikProgressRepo := repository.NewMekanikProgressRepository(dbHo)
 
 		hoDashboardSvc := service.NewDashboardService(hoDashboardRepo)
 		operationSvc := service.NewOperationService(operationRepo)
 		spkSvc := service.NewSpkService(spkRepo)
 		warehouseSvc := service.NewWarehouseService(warehouseRepo)
 		perfMekanikSvc := service.NewPerformanceMekanikService(perfMekanikRepo)
+		mekanikProgressSvc := service.NewMekanikProgressService(mekanikProgressRepo)
 
 		hoDashboardHandler = handler.NewHoDashboardHandler(hoDashboardSvc)
 		operationHandler = handler.NewOperationHandler(operationSvc)
 		spkHandler = handler.NewSpkHandler(spkSvc)
 		warehouseHandler = handler.NewWarehouseHandler(warehouseSvc)
 		perfMekanikHandler = handler.NewPerformanceMekanikHandler(perfMekanikSvc)
+		mekanikProgressHandler = handler.NewMekanikProgressHandler(mekanikProgressSvc)
 	}
 
 	// CSV Project Handlers
@@ -248,6 +253,8 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 			api.GET("/csv/dashboard/visitors", csvHandler.GetVisitorSummary)
 			api.GET("/csv/dashboard/areas", csvHandler.GetAreas)
 			api.GET("/csv/dashboard/categories", csvHandler.GetCategoryDashboardData)
+			api.GET("/csv/dashboard/mechanic-cards", csvHandler.GetMechanicSiteCards)
+			api.GET("/csv/dashboard/mechanic-detail", csvHandler.GetMechanicSiteDetail)
 		}
 
 		if csvSpkHandler != nil {
@@ -267,6 +274,18 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
 			})
 			api.GET("/csv/reports/performance-mekanik/detail", func(c *gin.Context) {
+				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
+			})
+		}
+
+		if mekanikProgressHandler != nil {
+			api.GET("/csv/reports/mekanik-progress/filters", mekanikProgressHandler.GetFilterOptions)
+			api.GET("/csv/reports/mekanik-progress", mekanikProgressHandler.GetData)
+		} else {
+			api.GET("/csv/reports/mekanik-progress/filters", func(c *gin.Context) {
+				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
+			})
+			api.GET("/csv/reports/mekanik-progress", func(c *gin.Context) {
 				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
 			})
 		}

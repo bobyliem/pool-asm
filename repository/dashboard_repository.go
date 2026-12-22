@@ -2,6 +2,8 @@ package repository
 
 import (
 	"asm/models"
+	"fmt"
+
 	"gorm.io/gorm"
 )
 
@@ -9,6 +11,8 @@ type CsvDashboardRepository interface {
 	GetVisitorSummary() (*models.DashboardVisitorSummary, error)
 	GetAreas() ([]string, error)
 	GetCategoryDashboardData(area string) (*models.CsvDashboardDataResponse, error)
+	GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error)
+	GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error)
 }
 
 type csvDashboardRepository struct {
@@ -318,4 +322,127 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 		Categories: categories,
 		LastUpdate: lastUpdate,
 	}, nil
+}
+
+const mechanicStatusBaseSubquery = `
+	SELECT site, mekanik, urut
+		, CASE WHEN urut = 1 THEN 1 ELSE 0 END AS blmAssign
+		, CASE WHEN urut = 2 THEN 1 ELSE 0 END AS blmMulai
+		, CASE WHEN urut = 3 THEN 1 ELSE 0 END AS sdgKerja
+		, CASE WHEN urut = 9 THEN 1 ELSE 0 END AS selesai
+	FROM (
+		SELECT s.name AS site, so.number AS spk
+			, v.plate_number AS nopol, so.category_value AS purpose
+			, so.releasedAt AS bukaSpk, so.completedAt AS closeSpk
+			, sv.code AS sku, sv.name AS serviceName, sod.qty, sod.notes
+			, u.name AS mekanik
+			, sod.startedAt AS mulai
+			, sod.estimated_time AS estWkt, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
+			, sod.finishedAt AS selesai
+			, CASE
+				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai-TepatWaktu'
+				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai-OverTime'
+				WHEN u.name IS NULL THEN '1.BelumAssign'
+				WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.OnProgress-OnSchedule'
+				WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.OnProgress-OverTime'
+				WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.NotStarted-Queue'
+				WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.NotStarted-OverTime'
+			END AS noteMekanik
+			, CASE
+				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
+				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
+				WHEN u.name IS NULL THEN 1
+				WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
+				WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
+				WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN 2
+				WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN 2
+			END AS urut
+		FROM workshop.service_order_details sod
+		LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
+		LEFT JOIN workshop.services sv ON sod.serviceId = sv.id
+		LEFT JOIN workshop.sites s ON so.siteId = s.id
+		LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+		LEFT JOIN workshop.users u ON sod.mechanicId = u.id
+		WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
+			AND (so.completedAt IS NULL OR so.completedAt BETWEEN CURDATE() AND CURDATE())
+		ORDER BY s.id, noteMekanik
+	) AS dt
+`
+
+func (r *csvDashboardRepository) GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error) {
+	if r.dbHo == nil {
+		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
+	}
+
+	type rawCardRow struct {
+		Site        string `gorm:"column:site"`
+		StatusKerja string `gorm:"column:statusKerja"`
+		Jml         int    `gorm:"column:jml"`
+	}
+
+	query := fmt.Sprintf(`
+		SELECT site, statusKerja, COUNT(mekanik) AS jml
+		FROM (
+			SELECT site, mekanik
+				, SUM(blmAssign) AS blmAssign, SUM(blmMulai) AS blmMulai, SUM(sdgKerja) AS sdgKerja, SUM(selesai) AS selesai
+				, CASE WHEN SUM(blmMulai) + SUM(sdgKerja) = 0 THEN 'Kosong' ELSE 'Bekerja' END AS statusKerja
+			FROM (%s) AS dt
+			WHERE mekanik IS NOT NULL
+			GROUP BY site, mekanik
+			ORDER BY site, mekanik
+		) AS dt
+		GROUP BY site, statusKerja
+		ORDER BY site, statusKerja
+	`, mechanicStatusBaseSubquery)
+
+	var rawRows []rawCardRow
+	if err := r.dbHo.Raw(query).Scan(&rawRows).Error; err != nil {
+		return nil, err
+	}
+
+	order := make([]string, 0)
+	bySite := make(map[string]*models.CsvMechanicSiteCard)
+	for _, row := range rawRows {
+		card, ok := bySite[row.Site]
+		if !ok {
+			card = &models.CsvMechanicSiteCard{Site: row.Site}
+			bySite[row.Site] = card
+			order = append(order, row.Site)
+		}
+		if row.StatusKerja == "Kosong" {
+			card.Kosong = row.Jml
+		} else if row.StatusKerja == "Bekerja" {
+			card.Bekerja = row.Jml
+		}
+	}
+
+	result := make([]models.CsvMechanicSiteCard, 0, len(order))
+	for _, site := range order {
+		result = append(result, *bySite[site])
+	}
+	return result, nil
+}
+
+func (r *csvDashboardRepository) GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error) {
+	if r.dbHo == nil {
+		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
+	}
+
+	query := fmt.Sprintf(`
+		SELECT site, mekanik
+			, SUM(blmMulai) AS blmMulai
+			, SUM(sdgKerja) AS sdgKerja
+			, SUM(selesai) AS selesai
+			, CASE WHEN SUM(blmMulai) + SUM(sdgKerja) = 0 THEN 'Kosong' ELSE 'Bekerja' END AS statusKerja
+		FROM (%s) AS dt
+		WHERE site = ? AND mekanik IS NOT NULL
+		GROUP BY site, mekanik
+		ORDER BY site, statusKerja DESC, mekanik
+	`, mechanicStatusBaseSubquery)
+
+	var items []models.CsvMechanicSiteDetailItem
+	if err := r.dbHo.Raw(query, site).Scan(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
 }

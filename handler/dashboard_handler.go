@@ -65,3 +65,44 @@ func (h *CsvDashboardHandler) GetCategoryDashboardData(c *gin.Context) {
 		"data":   data,
 	})
 }
+
+func (h *CsvDashboardHandler) GetMechanicSiteCards(c *gin.Context) {
+	data, err := h.service.GetMechanicSiteCards()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "success",
+		"data":   data,
+	})
+}
+
+func (h *CsvDashboardHandler) GetMechanicSiteDetail(c *gin.Context) {
+	site := c.Query("site")
+	if site == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"status":  "error",
+			"message": "Parameter site wajib diisi",
+		})
+		return
+	}
+
+	data, err := h.service.GetMechanicSiteDetail(site)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"status": "success",
+		"data":   data,
+	})
+}

@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sampurna Workshop (CSV) - Mekanik Progress</title>
+  <link rel="icon" type="image/png" href="/web/images/logo-sar.png">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- SheetJS CDN untuk Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Modul Komponen Header & Sidebar -->
+  <script src="/web/components/header.js?v=26" defer></script>
+  <script src="/web/components/sidebar.js?v=25" defer></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 flex flex-col h-screen overflow-hidden">
+
+  <!-- MODUL HEADER -->
+  <app-header app-title="Sampurna Workshop (CSV)" user-name="admin"></app-header>
+
+  <!-- BODY CONTENT -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- SIDEBAR -->
+    <app-sidebar active-menu="Mekanik Progress"></app-sidebar>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 p-5 overflow-y-auto bg-slate-100 space-y-4">
+
+      <!-- TITLE & ACTIONS -->
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+        <div>
+          <div class="flex items-center gap-2 text-xs text-slate-500 mb-1">
+            <span>SPK Harian</span>
+            <i class="fa-solid fa-chevron-right text-[10px]"></i>
+            <span class="text-blue-600 font-semibold">Mekanik Progress</span>
+          </div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2 flex-wrap">
+            <i class="fa-solid fa-list-check text-blue-600"></i>
+            <span>Mekanik Progress</span>
+            <span class="text-[11px] bg-indigo-100 text-indigo-700 font-semibold px-2 py-0.5 rounded-full">Database Workshop</span>
+          </h2>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="exportToExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer">
+            <i class="fa-solid fa-file-excel"></i> Export Excel
+          </button>
+          <button onclick="loadProgressData()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer">
+            <i class="fa-solid fa-rotate text-blue-600"></i> Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- FILTER CARD -->
+      <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-xs">
+        <div class="flex items-center gap-2 font-bold text-xs text-slate-700 pb-2.5 mb-3 border-b border-slate-200">
+          <i class="fa-solid fa-filter text-blue-600"></i>
+          <span>Filter Periode & Parameter</span>
+        </div>
+
+        <form id="filterForm" onsubmit="event.preventDefault(); applyFilter();" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <!-- 1. Periode (Session + Format 31-Dec-2026) -->
+          <div class="space-y-1">
+            <label class="block font-semibold text-slate-600">Periode (Tgl Awal - Tgl Akhir)</label>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div class="relative flex items-center justify-between gap-1 px-2 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-50 cursor-pointer transition">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <i class="fa-regular fa-calendar-days text-slate-500 text-[11px] shrink-0"></i>
+                  <span id="filterTglAwalDisplay" class="font-semibold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
+                </div>
+                <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 shrink-0"></i>
+                <input type="date" id="filterTglAwal"
+                  onchange="syncLocalDateDisplays()"
+                  oninput="syncLocalDateDisplays()"
+                  onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                  aria-label="Tanggal Awal"
+                  style="opacity: 0;"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+              </div>
+              <div class="relative flex items-center justify-between gap-1 px-2 py-1.5 border border-slate-300 rounded-lg bg-white hover:bg-slate-50 cursor-pointer transition">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <i class="fa-regular fa-calendar-days text-slate-500 text-[11px] shrink-0"></i>
+                  <span id="filterTglAkhirDisplay" class="font-semibold text-slate-800 text-xs whitespace-nowrap select-none">-</span>
+                </div>
+                <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 shrink-0"></i>
+                <input type="date" id="filterTglAkhir"
+                  onchange="syncLocalDateDisplays()"
+                  oninput="syncLocalDateDisplays()"
+                  onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                  aria-label="Tanggal Akhir"
+                  style="opacity: 0;"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Area (Site) Dropdown -->
+          <div class="space-y-1">
+            <label class="block font-semibold text-slate-600">Area (Site)</label>
+            <select id="filterArea"
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer">
+              <option value="ALL">ALL (Semua Site)</option>
+            </select>
+          </div>
+
+          <!-- 3. Purpose Dropdown -->
+          <div class="space-y-1">
+            <label class="block font-semibold text-slate-600">Purpose</label>
+            <select id="filterPurpose"
+              class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer">
+              <option value="ALL">ALL (Semua Purpose)</option>
+            </select>
+          </div>
+
+          <!-- 4. Quick Search -->
+          <div class="space-y-1">
+            <label class="block font-semibold text-slate-600">Cari SPK / Nopol / Mekanik</label>
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-[11px]"></i>
+              <input type="text" id="searchInput" oninput="renderTable()" placeholder="SPK / Nopol / Mekanik / Service..."
+                class="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none">
+            </div>
+          </div>
+
+          <!-- 5. Submit Button -->
+          <div class="space-y-1 flex flex-col justify-end">
+            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer">
+              <i class="fa-solid fa-magnifying-glass"></i> Tampilkan Data
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- STATUS FILTER SUMMARY CARDS -->
+      <div id="statusFilterCards" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"></div>
+
+      <!-- DATA TABLE -->
+      <div class="bg-white border border-slate-300 rounded-xl shadow-xs overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-table-list text-blue-600 text-xs"></i>
+            <span class="font-bold text-xs text-slate-800 uppercase tracking-tight">Progress Pengerjaan Mekanik</span>
+            <span id="badgeRowCount" class="bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full text-[10px]">0 Baris</span>
+          </div>
+          <span class="text-[11px] text-slate-500">Klik kartu status di atas untuk filter cepat berdasarkan <code class="font-mono text-slate-700">noteMekanik</code></span>
+        </div>
+
+        <div class="overflow-x-auto max-h-[580px]">
+          <table class="w-full text-[11.5px] text-left border-collapse">
+            <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold text-[10.5px] sticky top-0 z-10 uppercase tracking-tight">
+              <tr>
+                <th class="py-2 px-2.5 w-10 text-center whitespace-nowrap">No</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Site</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">No. SPK</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Nopol</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Purpose</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Buka SPK</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Close SPK</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">SKU</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Service Name</th>
+                <th class="py-2 px-2.5 text-center whitespace-nowrap">Qty</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Notes</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Mekanik</th>
+                <th class="py-2 px-2.5 whitespace-nowrap text-blue-700">Mulai</th>
+                <th class="py-2 px-2.5 text-right whitespace-nowrap">Est (Mnt)</th>
+                <th class="py-2 px-2.5 whitespace-nowrap text-amber-700">Deadline</th>
+                <th class="py-2 px-2.5 whitespace-nowrap text-emerald-700">Selesai</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Note Mekanik</th>
+                <th class="py-2 px-2.5 text-center whitespace-nowrap">Urut</th>
+              </tr>
+            </thead>
+            <tbody id="progressTableBody" class="divide-y divide-slate-200/70">
+              <tr>
+                <td colspan="18" class="py-10 text-center text-slate-400">
+                  <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
+                  Memuat data mekanik progress...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    let allItems = [];
+    let filteredItems = [];
+    let activeStatusFilter = 'ALL';
+
+    const STATUS_META = [
+      { key: 'ALL', label: 'Semua', border: 'border-slate-300', bg: 'bg-white', text: 'text-slate-800', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
+      { key: '1.BelumAssign', label: '1. Belum Assign', border: 'border-slate-300', bg: 'bg-slate-50', text: 'text-slate-700', badge: 'bg-slate-200 text-slate-800 border-slate-300' },
+      { key: '2.NotStarted-OverTime', label: '2. NotStarted OT', border: 'border-rose-300', bg: 'bg-rose-50/70', text: 'text-rose-700', badge: 'bg-rose-100 text-rose-800 border-rose-300' },
+      { key: '3.NotStarted-Queue', label: '3. NotStarted Queue', border: 'border-amber-300', bg: 'bg-amber-50/70', text: 'text-amber-700', badge: 'bg-amber-100 text-amber-800 border-amber-300' },
+      { key: '4.OnProgress-OverTime', label: '4. OnProg OT', border: 'border-orange-300', bg: 'bg-orange-50/70', text: 'text-orange-700', badge: 'bg-orange-100 text-orange-800 border-orange-300' },
+      { key: '5.OnProgress-OnSchedule', label: '5. OnProg Sched', border: 'border-blue-300', bg: 'bg-blue-50/70', text: 'text-blue-700', badge: 'bg-blue-100 text-blue-800 border-blue-300' },
+      { key: '6.Selesai-OverTime', label: '6. Selesai OT', border: 'border-purple-300', bg: 'bg-purple-50/70', text: 'text-purple-700', badge: 'bg-purple-100 text-purple-800 border-purple-300' },
+      { key: '7.Selesai-TepatWaktu', label: '7. Selesai Tepat', border: 'border-emerald-300', bg: 'bg-emerald-50/70', text: 'text-emerald-700', badge: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
+    ];
+
+    function formatDisplayDateLocal(tglStr) {
+      if (typeof window.formatFilterDateDisplay === 'function') {
+        return window.formatFilterDateDisplay(tglStr);
+      }
+      if (!tglStr) return '-';
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const parts = String(tglStr).substring(0, 10).split('-');
+      if (parts.length !== 3) return tglStr;
+      const mIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (isNaN(day) || !months[mIdx]) return tglStr;
+      return `${String(day).padStart(2, '0')}-${months[mIdx]}-${parts[0]}`;
+    }
+
+    function syncLocalDateDisplays() {
+      if (typeof window.syncFilterDateDisplays === 'function') {
+        window.syncFilterDateDisplays();
+        return;
+      }
+      const inpAwal = document.getElementById('filterTglAwal');
+      const dispAwal = document.getElementById('filterTglAwalDisplay');
+      const inpAkhir = document.getElementById('filterTglAkhir');
+      const dispAkhir = document.getElementById('filterTglAkhirDisplay');
+      if (inpAwal && dispAwal) dispAwal.textContent = formatDisplayDateLocal(inpAwal.value);
+      if (inpAkhir && dispAkhir) dispAkhir.textContent = formatDisplayDateLocal(inpAkhir.value);
+    }
+
+    function getToday() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getActiveDateRange() {
+      if (window.ASM_SESSION) {
+        return window.ASM_SESSION.getDateRange();
+      }
+      const today = getToday();
+      return {
+        tglAwal: sessionStorage.getItem('asm_tgl_awal') || today,
+        tglAkhir: sessionStorage.getItem('asm_tgl_akhir') || today
+      };
+    }
+
+    function initDateRange() {
+      const range = getActiveDateRange();
+      document.getElementById('filterTglAwal').value = range.tglAwal;
+      document.getElementById('filterTglAkhir').value = range.tglAkhir;
+      if (typeof window.bindFilterDateDisplays === 'function') window.bindFilterDateDisplays();
+      syncLocalDateDisplays();
+    }
+
+    async function loadFilterOptions() {
+      try {
+        const res = await fetch('/api/v1/csv/reports/mekanik-progress/filters');
+        const json = await res.json();
+        if (json.status === 'success' && json.data) {
+          const areaSel = document.getElementById('filterArea');
+          const savedArea = sessionStorage.getItem('csv_mekanik_prog_area') || 'ALL';
+          areaSel.innerHTML = '<option value="ALL">ALL (Semua Site)</option>';
+          (json.data.areas || []).forEach(a => {
+            const opt = document.createElement('option');
+            opt.value = a;
+            opt.textContent = a;
+            areaSel.appendChild(opt);
+          });
+          areaSel.value = Array.from(areaSel.options).some(o => o.value === savedArea) ? savedArea : 'ALL';
+
+          const purpSel = document.getElementById('filterPurpose');
+          const savedPurpose = sessionStorage.getItem('csv_mekanik_prog_purpose') || 'ALL';
+          purpSel.innerHTML = '<option value="ALL">ALL (Semua Purpose)</option>';
+          (json.data.purposes || []).forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p;
+            opt.textContent = p;
+            purpSel.appendChild(opt);
+          });
+          purpSel.value = Array.from(purpSel.options).some(o => o.value === savedPurpose) ? savedPurpose : 'ALL';
+        }
+      } catch (err) {
+        console.error('Failed to load filter options:', err);
+      }
+    }
+
+    function applyFilter() {
+      const valAwal = document.getElementById('filterTglAwal').value || getToday();
+      const valAkhir = document.getElementById('filterTglAkhir').value || getToday();
+      const valArea = document.getElementById('filterArea').value || 'ALL';
+      const valPurpose = document.getElementById('filterPurpose').value || 'ALL';
+
+      sessionStorage.setItem('csv_mekanik_prog_area', valArea);
+      sessionStorage.setItem('csv_mekanik_prog_purpose', valPurpose);
+
+      if (window.ASM_SESSION) {
+        window.ASM_SESSION.setDateRange(valAwal, valAkhir);
+      } else {
+        sessionStorage.setItem('asm_tgl_awal', valAwal);
+        sessionStorage.setItem('asm_tgl_akhir', valAkhir);
+        sessionStorage.setItem('csv_spk_tglawal', valAwal);
+        sessionStorage.setItem('csv_spk_tglakhir', valAkhir);
+      }
+      syncLocalDateDisplays();
+      loadProgressData();
+    }
+
+    async function loadProgressData() {
+      const { tglAwal, tglAkhir } = getActiveDateRange();
+      const area = document.getElementById('filterArea').value || sessionStorage.getItem('csv_mekanik_prog_area') || 'ALL';
+      const purpose = document.getElementById('filterPurpose').value || sessionStorage.getItem('csv_mekanik_prog_purpose') || 'ALL';
+
+      const tbody = document.getElementById('progressTableBody');
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="18" class="py-10 text-center text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
+            Memuat data mekanik progress...
+          </td>
+        </tr>
+      `;
+
+      try {
+        const url = `/api/v1/csv/reports/mekanik-progress?area=${encodeURIComponent(area)}&purpose=${encodeURIComponent(purpose)}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        if (json.status === 'success') {
+          allItems = Array.isArray(json.data) ? json.data : [];
+          renderStatusCards();
+          renderTable();
+        } else {
+          tbody.innerHTML = `<tr><td colspan="18" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
+        }
+      } catch (err) {
+        console.error('Error fetching mekanik progress:', err);
+        tbody.innerHTML = '<tr><td colspan="18" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+      }
+    }
+
+    function setStatusFilter(key) {
+      if (activeStatusFilter === key && key !== 'ALL') {
+        activeStatusFilter = 'ALL';
+      } else {
+        activeStatusFilter = key;
+      }
+      renderStatusCards();
+      renderTable();
+    }
+
+    function renderStatusCards() {
+      const counts = { ALL: allItems.length };
+      allItems.forEach(it => {
+        counts[it.note_mekanik] = (counts[it.note_mekanik] || 0) + 1;
+      });
+
+      const container = document.getElementById('statusFilterCards');
+      container.innerHTML = STATUS_META.map(m => {
+        const isActive = activeStatusFilter === m.key;
+        const ring = isActive ? 'ring-2 ring-blue-600 border-blue-500' : m.border;
+        const cnt = counts[m.key] || 0;
+        return `
+          <button type="button" onclick="setStatusFilter('${m.key}')"
+            class="${m.bg} border ${ring} rounded-lg px-2.5 py-2 text-left shadow-2xs hover:shadow-xs transition cursor-pointer">
+            <div class="text-[10.5px] font-semibold ${m.text} truncate">${m.label}</div>
+            <div class="text-base font-black font-mono ${m.text} mt-0.5">${cnt.toLocaleString('id-ID')}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getStatusBadge(note) {
+      const meta = STATUS_META.find(m => m.key === note);
+      const cls = meta ? meta.badge : 'bg-slate-100 text-slate-700 border-slate-200';
+      return `<span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${cls}">${escapeHtml(note || '-')}</span>`;
+    }
+
+    function renderTable() {
+      const kw = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      filteredItems = allItems.filter(it => {
+        if (activeStatusFilter !== 'ALL' && it.note_mekanik !== activeStatusFilter) return false;
+        if (kw) {
+          const hay = `${it.site} ${it.spk} ${it.nopol} ${it.purpose} ${it.sku} ${it.service_name} ${it.notes} ${it.mekanik} ${it.note_mekanik}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('badgeRowCount').textContent = `${filteredItems.length.toLocaleString('id-ID')} Baris`;
+      const tbody = document.getElementById('progressTableBody');
+
+      if (filteredItems.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="18" class="py-10 text-center text-slate-400">Tidak ada data untuk filter ini.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filteredItems.map((it, i) => `
+        <tr class="hover:bg-blue-50/50 transition">
+          <td class="py-1.5 px-2.5 text-center text-slate-400 font-mono">${i + 1}</td>
+          <td class="py-1.5 px-2.5 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(it.site)}</td>
+          <td class="py-1.5 px-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">${escapeHtml(it.spk)}</td>
+          <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(it.nopol)}</td>
+          <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(it.purpose)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.buka_spk)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.close_spk)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.sku)}</td>
+          <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(it.service_name)}</td>
+          <td class="py-1.5 px-2.5 text-center font-mono whitespace-nowrap">${it.qty ?? 0}</td>
+          <td class="py-1.5 px-2.5 text-slate-600 max-w-[220px] truncate" title="${escapeHtml(it.notes)}">${escapeHtml(it.notes || '-')}</td>
+          <td class="py-1.5 px-2.5 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(it.mekanik)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-blue-800 whitespace-nowrap">${escapeHtml(it.mulai)}</td>
+          <td class="py-1.5 px-2.5 text-right font-mono text-slate-700 whitespace-nowrap">${it.est_wkt !== null && it.est_wkt !== undefined ? it.est_wkt : '-'}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-amber-800 whitespace-nowrap">${escapeHtml(it.deadline)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-emerald-700 whitespace-nowrap">${escapeHtml(it.selesai)}</td>
+          <td class="py-1.5 px-2.5 whitespace-nowrap">${getStatusBadge(it.note_mekanik)}</td>
+          <td class="py-1.5 px-2.5 text-center font-mono text-slate-500 whitespace-nowrap">${it.urut}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportToExcel() {
+      if (!filteredItems || filteredItems.length === 0) {
+        alert('Tidak ada data untuk diexport.');
+        return;
+      }
+      const { tglAwal, tglAkhir } = getActiveDateRange();
+      const rows = filteredItems.map((it, i) => ({
+        'No': i + 1,
+        'Site': it.site,
+        'No. SPK': it.spk,
+        'Nopol': it.nopol,
+        'Purpose': it.purpose,
+        'Buka SPK': it.buka_spk,
+        'Close SPK': it.close_spk,
+        'SKU': it.sku,
+        'Service Name': it.service_name,
+        'Qty': it.qty,
+        'Notes': it.notes,
+        'Mekanik': it.mekanik,
+        'Mulai': it.mulai,
+        'Est Wkt (Mnt)': it.est_wkt ?? '',
+        'Deadline': it.deadline,
+        'Selesai': it.selesai,
+        'Note Mekanik': it.note_mekanik,
+        'Urut': it.urut
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Mekanik_Progress');
+      XLSX.writeFile(wb, `Mekanik_Progress_${tglAwal}_sd_${tglAkhir}.xlsx`);
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      initDateRange();
+      await loadFilterOptions();
+      await loadProgressData();
+    });
+  </script>
+</body>
+</html>

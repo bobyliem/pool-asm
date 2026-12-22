@@ -47,7 +47,10 @@
           </div>
         </div>
 
-        <div class="flex items-center space-x-3">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <!-- Card Kecil Status Mekanik Per Site (di sebelah kiri filter area, setinggi dropdown area) -->
+          <div id="mechanicSiteCards" class="flex flex-wrap items-center gap-2"></div>
+
           <!-- Filter Area Dropdown (Dari Query DISTINCT(site)) -->
           <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-3 py-1.5 shadow-xs">
             <i class="fa-solid fa-location-dot text-blue-600 text-xs"></i>
@@ -415,6 +418,7 @@
 
     // Fetch dashboard categories & table data
     async function fetchDashboardCategoryData() {
+      fetchMechanicSiteCards();
       const area = sessionStorage.getItem('csv_dash_area') || document.getElementById('filterArea').value || 'ALL';
       try {
         const res = await fetch(`/api/v1/csv/dashboard/categories?area=${encodeURIComponent(area)}`);
@@ -773,10 +777,163 @@
       }
     };
 
+    function escapeHtmlDash(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function fetchMechanicSiteCards() {
+      const container = document.getElementById('mechanicSiteCards');
+      if (!container) return;
+      try {
+        const res = await fetch('/api/v1/csv/dashboard/mechanic-cards');
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.data)) {
+          container.innerHTML = json.data.map(c => `
+            <button type="button" onclick="openMechanicSiteModal('${escapeHtmlDash(c.site).replace(/'/g, "\\'")}')"
+              class="flex items-center gap-1.5 bg-white border border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-lg px-2.5 py-1.5 shadow-xs text-xs transition cursor-pointer"
+              title="Klik untuk melihat detail status mekanik site ${escapeHtmlDash(c.site)}">
+              <span class="font-bold text-slate-800 whitespace-nowrap">${escapeHtmlDash(c.site)}</span>
+              <span class="inline-flex items-center gap-1 font-mono font-bold text-emerald-700" title="Status Kerja: Kosong">
+                <i class="fa-solid fa-user-check text-emerald-600 text-[11px]"></i>
+                <span>${Number(c.kosong || 0)}</span>
+              </span>
+              <span class="text-slate-300">|</span>
+              <span class="inline-flex items-center gap-1 font-mono font-bold text-rose-700" title="Status Kerja: Bekerja">
+                <i class="fa-solid fa-user-gear text-rose-600 text-[11px]"></i>
+                <span>${Number(c.bekerja || 0)}</span>
+              </span>
+            </button>
+          `).join('');
+        }
+      } catch (err) {
+        console.error('Failed to fetch mechanic site cards:', err);
+      }
+    }
+
+    async function openMechanicSiteModal(site) {
+      const modal = document.getElementById('mechanicDetailModal');
+      const titleSite = document.getElementById('mechanicModalSiteBadge');
+      const miniStats = document.getElementById('mechanicModalMiniStats');
+      const tbody = document.getElementById('mechanicModalTableBody');
+      if (!modal || !tbody) return;
+
+      if (titleSite) titleSite.textContent = site || '-';
+      if (miniStats) miniStats.innerHTML = '';
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="py-8 text-center text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
+            Memuat detail status mekanik...
+          </td>
+        </tr>
+      `;
+      modal.classList.remove('hidden');
+
+      try {
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-detail?site=${encodeURIComponent(site)}`);
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.data)) {
+          const items = json.data;
+          let countKosong = 0, countBekerja = 0;
+          items.forEach(it => {
+            if (it.status_kerja === 'Kosong') countKosong++;
+            else countBekerja++;
+          });
+          if (miniStats) {
+            miniStats.innerHTML = `
+              <span class="bg-slate-800 text-slate-200 px-2 py-0.5 rounded font-semibold">Total Mekanik: ${items.length}</span>
+              <span class="bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded font-semibold">Kosong: ${countKosong}</span>
+              <span class="bg-rose-500/20 text-rose-200 border border-rose-400/30 px-2 py-0.5 rounded font-semibold">Bekerja: ${countBekerja}</span>
+            `;
+          }
+          if (items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Tidak ada data mekanik untuk site ini.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = items.map((it, idx) => {
+            const isKosong = it.status_kerja === 'Kosong';
+            const statusBadge = isKosong
+              ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-user-check text-[10px]"></i>Kosong</span>'
+              : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200"><i class="fa-solid fa-user-gear text-[10px]"></i>Bekerja</span>';
+            return `
+              <tr class="hover:bg-slate-50 transition">
+                <td class="py-2 px-3 text-center text-slate-400 font-mono">${idx + 1}</td>
+                <td class="py-2 px-3 font-bold text-slate-800 whitespace-nowrap">${escapeHtmlDash(it.mekanik)}</td>
+                <td class="py-2 px-3 text-right font-mono font-semibold text-amber-700">${Number(it.blm_mulai || 0)}</td>
+                <td class="py-2 px-3 text-right font-mono font-semibold text-blue-700">${Number(it.sdg_kerja || 0)}</td>
+                <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">${Number(it.selesai || 0)}</td>
+                <td class="py-2 px-3 text-center whitespace-nowrap">${statusBadge}</td>
+              </tr>
+            `;
+          }).join('');
+        } else {
+          tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-500 font-semibold">${escapeHtmlDash(json.message || 'Gagal memuat detail.')}</td></tr>`;
+        }
+      } catch (err) {
+        console.error('Failed to fetch mechanic detail:', err);
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+      }
+    }
+
+    function closeMechanicSiteModal() {
+      const modal = document.getElementById('mechanicDetailModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modal = document.getElementById('mechanicDetailModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeMechanicSiteModal();
+        }
+      }
+    });
+
     window.onload = async () => {
       await loadAreaOptions();
       await fetchDashboardCategoryData();
     };
   </script>
+
+  <!-- MODAL DETAIL STATUS MEKANIK PER SITE -->
+  <div id="mechanicDetailModal" onclick="if (event.target === this) closeMechanicSiteModal();" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shrink-0">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-base font-bold tracking-tight flex items-center gap-2">
+              <i class="fa-solid fa-users-gear text-blue-400"></i>
+              <span>Status Kerja Mekanik</span>
+            </h3>
+            <span id="mechanicModalSiteBadge" class="bg-blue-500/30 text-blue-100 border border-blue-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full">-</span>
+          </div>
+          <div id="mechanicModalMiniStats" class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]"></div>
+        </div>
+        <button type="button" onclick="closeMechanicSiteModal()" class="bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer self-end sm:self-auto" title="Tutup (Esc)">
+          <i class="fa-solid fa-xmark"></i> Tutup
+        </button>
+      </div>
+      <div class="flex-1 overflow-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold text-[11px] sticky top-0 z-10 uppercase tracking-tight">
+            <tr>
+              <th class="py-2.5 px-3 w-12 text-center whitespace-nowrap">No</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Mekanik</th>
+              <th class="py-2.5 px-3 text-right whitespace-nowrap text-amber-700">Belum Mulai</th>
+              <th class="py-2.5 px-3 text-right whitespace-nowrap text-blue-700">Sedang Kerja</th>
+              <th class="py-2.5 px-3 text-right whitespace-nowrap text-emerald-700">Selesai</th>
+              <th class="py-2.5 px-3 text-center whitespace-nowrap">Status Kerja</th>
+            </tr>
+          </thead>
+          <tbody id="mechanicModalTableBody" class="divide-y divide-slate-200/70"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
