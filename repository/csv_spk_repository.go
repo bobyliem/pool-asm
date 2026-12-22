@@ -141,6 +141,7 @@ func (r *csvSpkRepository) GetSpkDetail(nopol, tglAwal, tglAkhir string) (*model
 			, IFNULL(so.number, '') AS spk
 			, IFNULL(so.category_value, '') AS category
 			, IFNULL(so.status_value, '') AS statue
+			, IFNULL(u.name, '') AS mekanik
 			, IFNULL(DATE_FORMAT(sod.startedAt, '%d-%b-%Y %H:%i'), '-') AS tgl_masuk
 			, IFNULL(DATE_FORMAT(sod.finishedAt, '%d-%b-%Y %H:%i'), '-') AS selesai
 			, DATE_FORMAT(so.completedAt, '%Y-%m-%d') AS raw_close_date
@@ -148,6 +149,7 @@ func (r *csvSpkRepository) GetSpkDetail(nopol, tglAwal, tglAkhir string) (*model
 		LEFT JOIN workshop.service_order_details sod ON so.id = sod.serviceOrderId
 		LEFT JOIN workshop.services s ON sod.serviceId = s.id
 		LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+		LEFT JOIN workshop.users u ON sod.mechanicId = u.id
 		WHERE sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
 			AND v.plate_number = ?
 			AND (

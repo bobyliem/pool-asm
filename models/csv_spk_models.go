@@ -43,6 +43,7 @@ type CsvSpkDetailItem struct {
 	Spk          string  `gorm:"column:spk" json:"spk"`
 	Category     string  `gorm:"column:category" json:"category"`
 	Statue       string  `gorm:"column:statue" json:"statue"`
+	Mekanik      string  `gorm:"column:mekanik" json:"mekanik"`
 	TglMasuk     string  `gorm:"column:tgl_masuk" json:"tgl_masuk"`
 	Selesai      string  `gorm:"column:selesai" json:"selesai"`
 	RawCloseDate *string `gorm:"column:raw_close_date" json:"raw_close_date"`

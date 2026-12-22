@@ -242,13 +242,14 @@
             <th class="py-1.5 px-2.5 text-right whitespace-nowrap font-bold">Total Harga</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap font-semibold">No. SPK</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap">Kategori</th>
+            <th class="py-1.5 px-2.5 whitespace-nowrap">Mekanik</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap text-blue-700">Tgl Mulai</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap text-emerald-700">Tgl Selesai</th>
           </tr>
         </thead>
         <tbody id="serviceTableBody" class="divide-y divide-slate-200/60 text-[11px]">
           <tr>
-            <td colspan="10" class="py-6 text-center text-slate-400">
+            <td colspan="11" class="py-6 text-center text-slate-400">
               <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
               Memuat data service...
             </td>
@@ -331,8 +332,8 @@
 
       if (!nopol) {
         document.getElementById('titleNopol').innerText = 'NOPOL Tidak Ditemukan';
-        document.getElementById('serviceTableBody').innerHTML = '<tr><td colspan="9" class="py-6 text-center text-rose-500">Parameter nopol kosong. Silakan buka dari halaman SPK Per Cust.</td></tr>';
-        document.getElementById('sparepartTableBody').innerHTML = '<tr><td colspan="9" class="py-6 text-center text-rose-500">Parameter nopol kosong. Silakan buka dari halaman SPK Per Cust.</td></tr>';
+        document.getElementById('serviceTableBody').innerHTML = '<tr><td colspan="11" class="py-6 text-center text-rose-500">Parameter nopol kosong. Silakan buka dari halaman SPK Per Cust.</td></tr>';
+        document.getElementById('sparepartTableBody').innerHTML = '<tr><td colspan="10" class="py-6 text-center text-rose-500">Parameter nopol kosong. Silakan buka dari halaman SPK Per Cust.</td></tr>';
         return;
       }
 
@@ -448,7 +449,7 @@
       document.getElementById('badgeServiceCount').innerText = `${items.length} Item`;
 
       if (items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-slate-400">Tidak ada rincian service pada periode ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Tidak ada rincian service pada periode ini.</td></tr>';
         return;
       }
 
@@ -500,6 +501,7 @@
             <td class="py-1.5 px-2.5 text-right font-mono ${totalColor} whitespace-nowrap">${formatNumber(row.total_price)}</td>
             <td class="py-1.5 px-2.5 ${spkColor} font-mono whitespace-nowrap">${row.spk || '-'}${spkStatusBadge}</td>
             <td class="py-1.5 px-2.5 text-slate-600 whitespace-nowrap">${categoryHtml}</td>
+            <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${row.mekanik || '-'}</td>
             <td class="py-1.5 px-2.5 ${masukColor} font-mono text-[10.5px] whitespace-nowrap">${row.tgl_masuk || '-'}</td>
             <td class="py-1.5 px-2.5 ${selesaiColor} font-mono text-[10.5px] whitespace-nowrap">${row.selesai || '-'}</td>
           </tr>
@@ -656,6 +658,7 @@
         'No. SPK': r.spk || '',
         'Status SPK': r.spk_status || '',
         'Kategori': r.category || '',
+        'Mekanik': r.mekanik || '',
         'Status Pengerjaan': r.statue || '',
         'Tgl Mulai': r.tgl_masuk || '',
         'Tgl Selesai': r.selesai || ''
