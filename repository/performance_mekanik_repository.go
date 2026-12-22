@@ -69,7 +69,7 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 
 	var items []models.PerformanceMekanikDetailItem
 	query := `
-		SELECT site, mekanik, nopol, nobak, sku
+		SELECT site, mekanik, spk, nopol, nobak, sku
 			, CASE
 				WHEN sku = 'OTHER0017' AND LENGTH(TRIM(IFNULL(notes, ''))) > 0 THEN notes
 				ELSE prd
@@ -107,6 +107,7 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 					ELSE 0
 				END AS off
 				, sod.notes
+				, IFNULL(so.number, '-') AS spk
 			FROM workshop.service_orders so
 			LEFT JOIN workshop.service_order_details sod ON so.id = sod.serviceOrderId
 			LEFT JOIN workshop.services s ON sod.serviceId = s.id

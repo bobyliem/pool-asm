@@ -261,6 +261,7 @@
           <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold text-[10.5px] sticky top-0 z-10 uppercase tracking-tight">
             <tr>
               <th class="py-2 px-2.5 w-10 text-center whitespace-nowrap">No</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">No. SPK</th>
               <th class="py-2 px-2.5 whitespace-nowrap">Nopol</th>
               <th class="py-2 px-2.5 whitespace-nowrap">Nobak</th>
               <th class="py-2 px-2.5 whitespace-nowrap">SKU</th>
@@ -512,7 +513,7 @@
       const tbody = document.getElementById('detailTableBody');
       tbody.innerHTML = `
         <tr>
-          <td colspan="10" class="py-10 text-center text-slate-400">
+          <td colspan="11" class="py-10 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
             Memuat rincian pekerjaan mekanik...
           </td>
@@ -529,11 +530,11 @@
           updateModalMiniStats(detailItems);
           renderDetailTable();
         } else {
-          tbody.innerHTML = `<tr><td colspan="10" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat detail.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="11" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat detail.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Error fetching detail:', err);
-        tbody.innerHTML = `<tr><td colspan="10" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat mengambil detail.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat mengambil detail.</td></tr>`;
       }
     }
 
@@ -561,7 +562,7 @@
       detailFilteredItems = detailItems.filter(it => {
         if (st !== 'ALL' && it.status_estimasi !== st) return false;
         if (kw) {
-          const hay = `${it.nopol} ${it.nobak} ${it.sku} ${it.prd}`.toLowerCase();
+          const hay = `${it.spk} ${it.nopol} ${it.nobak} ${it.sku} ${it.prd}`.toLowerCase();
           if (!hay.includes(kw)) return false;
         }
         return true;
@@ -571,7 +572,7 @@
       const tbody = document.getElementById('detailTableBody');
 
       if (detailFilteredItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
         return;
       }
 
@@ -588,9 +589,15 @@
         const estText = it.estimasi !== null && it.estimasi !== undefined ? formatInt(it.estimasi) : '-';
         const durText = it.durasi_krj !== null && it.durasi_krj !== undefined ? formatInt(it.durasi_krj) : '-';
 
+        const spkDetailUrl = `/prj-csv/spk-detail?nopol=${encodeURIComponent(it.nopol || '')}&tglawal=${encodeURIComponent(activeDetailMeta.tglAwal || '')}&tglakhir=${encodeURIComponent(activeDetailMeta.tglAkhir || '')}`;
+        const spkCellHtml = it.spk && it.spk !== '-' && it.nopol && it.nopol !== '-'
+          ? `<a href="${escapeHtml(spkDetailUrl)}" target="_blank" onclick="event.preventDefault(); openSpkDetailWindow(this.href);" class="text-blue-600 hover:text-blue-800 hover:underline font-semibold inline-flex items-center gap-1" title="Buka Detail SPK ${escapeHtml(it.nopol)}">${escapeHtml(it.spk)}<i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-75"></i></a>`
+          : `<span class="text-slate-600">${escapeHtml(it.spk || '-')}</span>`;
+
         return `
           <tr class="hover:bg-slate-50 transition">
             <td class="py-1.5 px-2.5 text-center text-slate-400 font-mono">${i + 1}</td>
+            <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">${spkCellHtml}</td>
             <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(it.nopol)}</td>
             <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.nobak)}</td>
             <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.sku)}</td>
@@ -603,6 +610,15 @@
           </tr>
         `;
       }).join('');
+    }
+
+    function openSpkDetailWindow(url) {
+      const width = Math.min(1320, window.screen.availWidth - 80);
+      const height = Math.min(860, window.screen.availHeight - 80);
+      const left = Math.max(0, (window.screen.availWidth - width) / 2);
+      const top = Math.max(0, (window.screen.availHeight - height) / 2);
+      const win = window.open(url, '_blank', `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no`);
+      if (win) win.focus();
     }
 
     function closeDetailModal() {
@@ -649,6 +665,7 @@
         'No': i + 1,
         'Site': it.site,
         'Mekanik': it.mekanik,
+        'No. SPK': it.spk,
         'Nopol': it.nopol,
         'Nobak': it.nobak,
         'SKU': it.sku,

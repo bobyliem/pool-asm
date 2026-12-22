@@ -15,6 +15,7 @@ type PerformanceMekanikRow struct {
 type PerformanceMekanikDetailItem struct {
 	Site           string `gorm:"column:site" json:"site"`
 	Mekanik        string `gorm:"column:mekanik" json:"mekanik"`
+	Spk            string `gorm:"column:spk" json:"spk"`
 	Nopol          string `gorm:"column:nopol" json:"nopol"`
 	Nobak          string `gorm:"column:nobak" json:"nobak"`
 	Sku            string `gorm:"column:sku" json:"sku"`
