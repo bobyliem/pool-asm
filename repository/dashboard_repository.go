@@ -13,6 +13,7 @@ type CsvDashboardRepository interface {
 	GetCategoryDashboardData(area string) (*models.CsvDashboardDataResponse, error)
 	GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error)
 	GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error)
+	GetMechanicSiteJobs(site, mekanik string) ([]models.MekanikProgressItem, error)
 }
 
 type csvDashboardRepository struct {
@@ -324,50 +325,52 @@ func (r *csvDashboardRepository) GetCategoryDashboardData(area string) (*models.
 	}, nil
 }
 
-const mechanicStatusBaseSubquery = `
+const mechanicStatusRawOrdersSubquery = `
+	SELECT s.name AS site, so.number AS spk
+		, v.plate_number AS nopol, so.category_value AS purpose
+		, so.releasedAt AS bukaSpk, so.completedAt AS closeSpk
+		, sv.code AS sku, sv.name AS serviceName, sod.qty, sod.notes
+		, u.name AS mekanik
+		, sod.startedAt AS mulai
+		, sod.estimated_time AS estWkt, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
+		, sod.finishedAt AS selesai
+		, CASE
+			WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai-TepatWaktu'
+			WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai-OverTime'
+			WHEN u.name IS NULL THEN '1.BelumAssign'
+			WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.OnProgress-OnSchedule'
+			WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.OnProgress-OverTime'
+			WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.NotStarted-Queue'
+			WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.NotStarted-OverTime'
+		END AS noteMekanik
+		, CASE
+			WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
+			WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
+			WHEN u.name IS NULL THEN 1
+			WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
+			WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
+			WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN 2
+			WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN 2
+		END AS urut
+	FROM workshop.service_order_details sod
+	LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
+	LEFT JOIN workshop.services sv ON sod.serviceId = sv.id
+	LEFT JOIN workshop.sites s ON so.siteId = s.id
+	LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+	LEFT JOIN workshop.users u ON sod.mechanicId = u.id
+	WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
+		AND (so.completedAt IS NULL OR so.completedAt BETWEEN CURDATE() AND CURDATE())
+	ORDER BY s.id, noteMekanik
+`
+
+var mechanicStatusBaseSubquery = fmt.Sprintf(`
 	SELECT site, mekanik, urut
 		, CASE WHEN urut = 1 THEN 1 ELSE 0 END AS blmAssign
 		, CASE WHEN urut = 2 THEN 1 ELSE 0 END AS blmMulai
 		, CASE WHEN urut = 3 THEN 1 ELSE 0 END AS sdgKerja
 		, CASE WHEN urut = 9 THEN 1 ELSE 0 END AS selesai
-	FROM (
-		SELECT s.name AS site, so.number AS spk
-			, v.plate_number AS nopol, so.category_value AS purpose
-			, so.releasedAt AS bukaSpk, so.completedAt AS closeSpk
-			, sv.code AS sku, sv.name AS serviceName, sod.qty, sod.notes
-			, u.name AS mekanik
-			, sod.startedAt AS mulai
-			, sod.estimated_time AS estWkt, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
-			, sod.finishedAt AS selesai
-			, CASE
-				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai-TepatWaktu'
-				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai-OverTime'
-				WHEN u.name IS NULL THEN '1.BelumAssign'
-				WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.OnProgress-OnSchedule'
-				WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.OnProgress-OverTime'
-				WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.NotStarted-Queue'
-				WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.NotStarted-OverTime'
-			END AS noteMekanik
-			, CASE
-				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
-				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
-				WHEN u.name IS NULL THEN 1
-				WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
-				WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
-				WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN 2
-				WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN 2
-			END AS urut
-		FROM workshop.service_order_details sod
-		LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
-		LEFT JOIN workshop.services sv ON sod.serviceId = sv.id
-		LEFT JOIN workshop.sites s ON so.siteId = s.id
-		LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
-		LEFT JOIN workshop.users u ON sod.mechanicId = u.id
-		WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
-			AND (so.completedAt IS NULL OR so.completedAt BETWEEN CURDATE() AND CURDATE())
-		ORDER BY s.id, noteMekanik
-	) AS dt
-`
+	FROM (%s) AS dt
+`, mechanicStatusRawOrdersSubquery)
 
 func (r *csvDashboardRepository) GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error) {
 	if r.dbHo == nil {
@@ -442,6 +445,44 @@ func (r *csvDashboardRepository) GetMechanicSiteDetail(site string) ([]models.Cs
 
 	var items []models.CsvMechanicSiteDetailItem
 	if err := r.dbHo.Raw(query, site).Scan(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (r *csvDashboardRepository) GetMechanicSiteJobs(site, mekanik string) ([]models.MekanikProgressItem, error) {
+	if r.dbHo == nil {
+		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
+	}
+
+	query := fmt.Sprintf(`
+		SELECT IFNULL(site, '-') AS site
+			, IFNULL(spk, '-') AS spk
+			, IFNULL(nopol, '-') AS nopol
+			, IFNULL(purpose, '-') AS purpose
+			, IFNULL(DATE_FORMAT(bukaSpk, '%%d-%%b-%%y %%H:%%i'), '-') AS bukaSpk
+			, IFNULL(DATE_FORMAT(closeSpk, '%%d-%%b-%%y %%H:%%i'), '-') AS closeSpk
+			, IFNULL(sku, '-') AS sku
+			, CASE
+				WHEN sku = 'OTHER0017' AND LENGTH(TRIM(IFNULL(notes, ''))) > 0 THEN notes
+				ELSE IFNULL(serviceName, '-')
+			END AS serviceName
+			, IFNULL(qty, 0) AS qty
+			, IFNULL(notes, '') AS notes
+			, IFNULL(mekanik, '-') AS mekanik
+			, IFNULL(DATE_FORMAT(mulai, '%%d-%%b-%%y %%H:%%i'), '-') AS mulai
+			, estWkt
+			, IFNULL(DATE_FORMAT(deadline, '%%d-%%b-%%y %%H:%%i'), '-') AS deadline
+			, IFNULL(DATE_FORMAT(selesai, '%%d-%%b-%%y %%H:%%i'), '-') AS selesai
+			, IFNULL(noteMekanik, '-') AS noteMekanik
+			, IFNULL(urut, 0) AS urut
+		FROM (%s) AS dt
+		WHERE site = ? AND mekanik = ?
+		ORDER BY urut ASC, noteMekanik ASC, bukaSpk DESC
+	`, mechanicStatusRawOrdersSubquery)
+
+	var items []models.MekanikProgressItem
+	if err := r.dbHo.Raw(query, site, mekanik).Scan(&items).Error; err != nil {
 		return nil, err
 	}
 	return items, nil

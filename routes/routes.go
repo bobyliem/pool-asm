@@ -255,6 +255,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 			api.GET("/csv/dashboard/categories", csvHandler.GetCategoryDashboardData)
 			api.GET("/csv/dashboard/mechanic-cards", csvHandler.GetMechanicSiteCards)
 			api.GET("/csv/dashboard/mechanic-detail", csvHandler.GetMechanicSiteDetail)
+			api.GET("/csv/dashboard/mechanic-jobs", csvHandler.GetMechanicSiteJobs)
 		}
 
 		if csvSpkHandler != nil {
