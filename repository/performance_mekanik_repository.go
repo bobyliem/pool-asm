@@ -122,12 +122,12 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 				)
 		) AS dt
 		WHERE 1
-			AND site = ?
-			AND mekanik = ?
+			AND (? = '' OR ? = 'ALL' OR site = ?)
+			AND (? = '' OR ? = 'ALL' OR mekanik = ?)
 		ORDER BY site, mekanik, nopol, dt.mulai DESC
 	`
 
-	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir, site, mekanik).Scan(&items).Error; err != nil {
+	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir, site, site, site, mekanik, mekanik, mekanik).Scan(&items).Error; err != nil {
 		return nil, err
 	}
 	return items, nil

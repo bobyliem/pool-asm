@@ -57,7 +57,7 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick="exportSummaryExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer">
+          <button id="btnExportSummaryExcel" onclick="exportSummaryExcel()" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer">
             <i class="fa-solid fa-file-excel"></i> Export Excel
           </button>
           <button onclick="loadSummaryData()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer">
@@ -899,26 +899,91 @@
       }
     });
 
-    function exportSummaryExcel() {
+    async function exportSummaryExcel() {
       if (!filteredRows || filteredRows.length === 0) {
         alert('Tidak ada data untuk diexport.');
         return;
       }
-      const { tglAwal, tglAkhir } = getActiveDateRange();
-      const rows = filteredRows.map((r, i) => ({
-        'No': i + 1,
-        'Site': r.site,
-        'Mekanik': r.mekanik,
-        'Total Pekerjaan': r.total_pekerjaan,
-        'Sesuai': r.sesuai,
-        'Lewat': r.lewat,
-        'Belum': r.belum,
-        '% Selesai': r.persen_selesai
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Performance_Mekanik');
-      XLSX.writeFile(wb, `Performance_Mekanik_${tglAwal}_sd_${tglAkhir}.xlsx`);
+
+      const btn = document.getElementById('btnExportSummaryExcel');
+      const originalHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengambil Detail...';
+      }
+
+      try {
+        const { tglAwal, tglAkhir } = getActiveDateRange();
+        const area = document.getElementById('filterArea').value || 'ALL';
+        const url = `/api/v1/csv/reports/performance-mekanik/detail?all=1&site=${encodeURIComponent(area)}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        if (json.status !== 'success' || !Array.isArray(json.data)) {
+          alert(json.message || 'Gagal mengambil data detail untuk export.');
+          return;
+        }
+
+        // Cocokkan dengan baris yang tampil pada tabel utama (filter area & pencarian mekanik)
+        const allowedKeys = new Set(filteredRows.map(r => `${r.site}||${r.mekanik}`));
+        const detailRows = json.data
+          .filter(it => allowedKeys.has(`${it.site}||${it.mekanik}`))
+          .map((it, i) => ({
+            'No': i + 1,
+            'Site': it.site,
+            'Mekanik': it.mekanik,
+            'No. SPK': it.spk,
+            'Nopol': it.nopol,
+            'Nobak': it.nobak,
+            'SKU': it.sku,
+            'Service / Pekerjaan': it.prd,
+            'Mulai': it.mulai,
+            'Selesai': it.selesai,
+            'Estimasi (Menit)': it.estimasi ?? '',
+            'Durasi Kerja (Menit)': it.durasi_krj ?? '',
+            'Status Estimasi': it.status_estimasi
+          }));
+
+        if (detailRows.length === 0) {
+          alert('Tidak ada data detail untuk diexport.');
+          return;
+        }
+
+        const wb = XLSX.utils.book_new();
+        const wsDetail = XLSX.utils.json_to_sheet(detailRows);
+        XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail_Pekerjaan');
+
+        const summaryRows = filteredRows.map((r, i) => {
+          const tot = Number(r.total_pekerjaan || 0);
+          const pct = (v) => tot > 0 ? Number(((Number(v || 0) * 100) / tot).toFixed(2)) : 0;
+          return {
+            'No': i + 1,
+            'Site': r.site,
+            'Mekanik': r.mekanik,
+            'Total Pekerjaan': r.total_pekerjaan,
+            'Sesuai': r.sesuai,
+            '% Sesuai': pct(r.sesuai),
+            'Lewat': r.lewat,
+            '% Lewat': pct(r.lewat),
+            'Belum': r.belum,
+            '% Belum': pct(r.belum),
+            '% Selesai': r.persen_selesai
+          };
+        });
+        const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+        XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+        const areaSuffix = area && area !== 'ALL' ? `_${area.replace(/[^a-zA-Z0-9_-]/g, '_')}` : '';
+        XLSX.writeFile(wb, `Performance_Mekanik_Detail${areaSuffix}_${tglAwal}_sd_${tglAkhir}.xlsx`);
+      } catch (err) {
+        console.error('Error exporting detail excel:', err);
+        alert('Terjadi kesalahan saat mengexport data detail.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+        }
+      }
     }
 
     function exportDetailExcel() {

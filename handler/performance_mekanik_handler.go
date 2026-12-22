@@ -50,7 +50,8 @@ func (h *PerformanceMekanikHandler) GetSummary(c *gin.Context) {
 func (h *PerformanceMekanikHandler) GetDetail(c *gin.Context) {
 	site := c.Query("site")
 	mekanik := c.Query("mekanik")
-	if site == "" || mekanik == "" {
+	all := c.Query("all")
+	if all != "1" && (site == "" || mekanik == "") {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"status":  "error",
 			"message": "Parameter site dan mekanik wajib diisi",
