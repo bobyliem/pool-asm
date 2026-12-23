@@ -3,7 +3,9 @@ package models
 // PerformanceMekanikRow merepresentasikan 1 baris ringkasan performa per site & mekanik (#DATAROW).
 type PerformanceMekanikRow struct {
 	Site           string  `gorm:"column:site" json:"site"`
+	Leader         string  `gorm:"column:leader" json:"leader"`
 	Mekanik        string  `gorm:"column:mekanik" json:"mekanik"`
+	Divisi         string  `gorm:"column:divisi" json:"divisi"`
 	TotalPekerjaan int     `gorm:"column:totalPekerjaan" json:"total_pekerjaan"`
 	Lewat          int     `gorm:"column:lewat" json:"lewat"`
 	Sesuai         int     `gorm:"column:sesuai" json:"sesuai"`

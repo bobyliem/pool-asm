@@ -3,6 +3,9 @@ package repository
 import (
 	"asm/models"
 	"fmt"
+	"math"
+	"sort"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -13,26 +16,47 @@ type PerformanceMekanikRepository interface {
 }
 
 type performanceMekanikRepository struct {
+	db   *gorm.DB
 	dbHo *gorm.DB
 }
 
-func NewPerformanceMekanikRepository(dbHo *gorm.DB) PerformanceMekanikRepository {
-	return &performanceMekanikRepository{dbHo: dbHo}
+func NewPerformanceMekanikRepository(db *gorm.DB, dbHo *gorm.DB) PerformanceMekanikRepository {
+	return &performanceMekanikRepository{db: db, dbHo: dbHo}
 }
 
 func (r *performanceMekanikRepository) GetSummary(tglAwal, tglAkhir, area string) ([]models.PerformanceMekanikRow, error) {
 	if r.dbHo == nil {
 		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
 	}
+	if r.db == nil {
+		return nil, fmt.Errorf("database lokal (DB_CSV) tidak terhubung")
+	}
 
-	var rows []models.PerformanceMekanikRow
-	query := `
+	type masterMekanikRow struct {
+		Site       string `gorm:"column:site"`
+		Leader     string `gorm:"column:leader"`
+		Nama       string `gorm:"column:nama"`
+		JnsBengkel string `gorm:"column:jnsbengkel"`
+	}
+	var masters []masterMekanikRow
+	if err := r.db.Raw(`SELECT site, leader, nama, jnsbengkel FROM mekanik ORDER BY site, jnsbengkel, leader, nama`).Scan(&masters).Error; err != nil {
+		return nil, err
+	}
+
+	type workAggRow struct {
+		Site           string `gorm:"column:site"`
+		Mekanik        string `gorm:"column:mekanik"`
+		TotalPekerjaan int    `gorm:"column:totalPekerjaan"`
+		Lewat          int    `gorm:"column:lewat"`
+		Sesuai         int    `gorm:"column:sesuai"`
+		Belum          int    `gorm:"column:belum"`
+	}
+	workQuery := `
 		SELECT site, mekanik
 			, SUM(dt) AS totalPekerjaan
 			, SUM(lewat) AS lewat
 			, SUM(sesuai) AS sesuai
 			, SUM(belum) AS belum
-			, IFNULL(ROUND((SUM(lewat)+SUM(sesuai))*100/NULLIF(SUM(dt), 0), 2), 0) AS persenSelesai
 		FROM (
 			SELECT IFNULL(st.name, '-') AS site
 				, IFNULL(u.name, '-') AS mekanik
@@ -51,14 +75,78 @@ func (r *performanceMekanikRepository) GetSummary(tglAwal, tglAkhir, area string
 					OR DATE(sod.finishedAt) BETWEEN ? AND ?
 				)
 		) AS dt
-		WHERE (? = '' OR ? = 'ALL' OR site = ?)
 		GROUP BY site, mekanik
-		ORDER BY site, mekanik
 	`
 
-	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir, area, area, area).Scan(&rows).Error; err != nil {
+	var workRows []workAggRow
+	if err := r.dbHo.Raw(workQuery, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&workRows).Error; err != nil {
 		return nil, err
 	}
+
+	workByName := make(map[string][]workAggRow, len(workRows))
+	for _, w := range workRows {
+		key := strings.ToLower(strings.TrimSpace(w.Mekanik))
+		workByName[key] = append(workByName[key], w)
+	}
+
+	trimmedArea := strings.TrimSpace(area)
+	filterByArea := trimmedArea != "" && !strings.EqualFold(trimmedArea, "ALL")
+	targetArea := strings.ToLower(trimmedArea)
+
+	rows := make([]models.PerformanceMekanikRow, 0, len(masters))
+	for _, m := range masters {
+		key := strings.ToLower(strings.TrimSpace(m.Nama))
+		mSiteMatch := strings.ToLower(strings.TrimSpace(m.Site)) == targetArea
+
+		matchedWorks := workByName[key]
+		dtSiteMatch := false
+		var totalPekerjaan, lewat, sesuai, belum int
+		for _, w := range matchedWorks {
+			if strings.ToLower(strings.TrimSpace(w.Site)) == targetArea {
+				dtSiteMatch = true
+			}
+			totalPekerjaan += w.TotalPekerjaan
+			lewat += w.Lewat
+			sesuai += w.Sesuai
+			belum += w.Belum
+		}
+
+		if filterByArea && !mSiteMatch && !dtSiteMatch {
+			continue
+		}
+
+		var persenSelesai float64
+		if totalPekerjaan > 0 {
+			persenSelesai = math.Round((float64(lewat+sesuai)*100.0/float64(totalPekerjaan))*100) / 100
+		}
+
+		rows = append(rows, models.PerformanceMekanikRow{
+			Site:           m.Site,
+			Leader:         m.Leader,
+			Mekanik:        m.Nama,
+			Divisi:         m.JnsBengkel,
+			TotalPekerjaan: totalPekerjaan,
+			Lewat:          lewat,
+			Sesuai:         sesuai,
+			Belum:          belum,
+			PersenSelesai:  persenSelesai,
+		})
+	}
+
+	// ORDER BY m.site, m.jnsbengkel, m.leader, m.nama
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Site != rows[j].Site {
+			return rows[i].Site < rows[j].Site
+		}
+		if rows[i].Divisi != rows[j].Divisi {
+			return rows[i].Divisi < rows[j].Divisi
+		}
+		if rows[i].Leader != rows[j].Leader {
+			return rows[i].Leader < rows[j].Leader
+		}
+		return strings.ToLower(rows[i].Mekanik) < strings.ToLower(rows[j].Mekanik)
+	})
+
 	return rows, nil
 }
 

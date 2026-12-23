@@ -1002,7 +1002,7 @@
       if (miniStats) miniStats.innerHTML = '';
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" class="py-8 text-center text-slate-400">
+          <td colspan="8" class="py-8 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
             Memuat detail status mekanik...
           </td>
@@ -1029,7 +1029,7 @@
             `;
           }
           if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Tidak ada data mekanik untuk site ini.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data mekanik untuk site ini.</td></tr>';
             return;
           }
           tbody.innerHTML = items.map((it, idx) => {
@@ -1041,6 +1041,8 @@
               <tr onclick="openMechanicSiteJobsModal('${escapeHtmlDash(it.site).replace(/'/g, "\\'")}', '${escapeHtmlDash(it.mekanik).replace(/'/g, "\\'")}')" class="hover:bg-blue-50/70 cursor-pointer transition">
                 <td class="py-2 px-3 text-center text-slate-400 font-mono">${idx + 1}</td>
                 <td class="py-2 px-3 font-bold text-blue-700 hover:underline whitespace-nowrap">${escapeHtmlDash(it.mekanik)}</td>
+                <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${escapeHtmlDash(it.leader || '-')}</td>
+                <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${escapeHtmlDash(it.jns_bengkel || '-')}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-amber-700">${Number(it.blm_mulai || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-blue-700">${Number(it.sdg_kerja || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">${Number(it.selesai || 0)}</td>
@@ -1049,11 +1051,11 @@
             `;
           }).join('');
         } else {
-          tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-500 font-semibold">${escapeHtmlDash(json.message || 'Gagal memuat detail.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-rose-500 font-semibold">${escapeHtmlDash(json.message || 'Gagal memuat detail.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Failed to fetch mechanic detail:', err);
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
       }
     }
 
@@ -1084,7 +1086,7 @@
 
   <!-- MODAL DETAIL STATUS MEKANIK PER SITE -->
   <div id="mechanicDetailModal" onclick="if (event.target === this) closeMechanicSiteModal();" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
       <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shrink-0">
         <div>
           <div class="flex flex-wrap items-center gap-2">
@@ -1107,6 +1109,8 @@
             <tr>
               <th class="py-2.5 px-3 w-12 text-center whitespace-nowrap">No</th>
               <th class="py-2.5 px-3 whitespace-nowrap">Mekanik</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Leader</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Jns Bengkel</th>
               <th class="py-2.5 px-3 text-right whitespace-nowrap text-amber-700">Belum Mulai</th>
               <th class="py-2.5 px-3 text-right whitespace-nowrap text-blue-700">Sedang Kerja</th>
               <th class="py-2.5 px-3 text-right whitespace-nowrap text-emerald-700">Selesai</th>

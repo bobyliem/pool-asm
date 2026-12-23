@@ -46,7 +46,9 @@ type CsvMechanicSiteCard struct {
 
 type CsvMechanicSiteDetailItem struct {
 	Site        string `gorm:"column:site" json:"site"`
+	Leader      string `gorm:"column:leader" json:"leader"`
 	Mekanik     string `gorm:"column:mekanik" json:"mekanik"`
+	JnsBengkel  string `gorm:"column:jnsbengkel" json:"jns_bengkel"`
 	BlmMulai    int    `gorm:"column:blmMulai" json:"blm_mulai"`
 	SdgKerja    int    `gorm:"column:sdgKerja" json:"sdg_kerja"`
 	Selesai     int    `gorm:"column:selesai" json:"selesai"`

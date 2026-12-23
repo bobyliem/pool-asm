@@ -3,6 +3,8 @@ package repository
 import (
 	"asm/models"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -381,6 +383,9 @@ func (r *csvDashboardRepository) GetMechanicSiteCards(tglAwal, tglAkhir string) 
 	if r.dbHo == nil {
 		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
 	}
+	if r.db == nil {
+		return nil, fmt.Errorf("database lokal (DB_CSV) tidak terhubung")
+	}
 
 	today := time.Now().Format("2006-01-02")
 	if tglAwal == "" {
@@ -390,51 +395,88 @@ func (r *csvDashboardRepository) GetMechanicSiteCards(tglAwal, tglAkhir string) 
 		tglAkhir = today
 	}
 
-	type rawCardRow struct {
-		Site        string `gorm:"column:site"`
-		StatusKerja string `gorm:"column:statusKerja"`
-		Jml         int    `gorm:"column:jml"`
+	type masterMekanikRow struct {
+		Site       string `gorm:"column:site"`
+		Leader     string `gorm:"column:leader"`
+		Nama       string `gorm:"column:nama"`
+		JnsBengkel string `gorm:"column:jnsbengkel"`
 	}
-
-	query := fmt.Sprintf(`
-		SELECT site, statusKerja, COUNT(mekanik) AS jml
-		FROM (
-			SELECT site, mekanik
-				, SUM(blmAssign) AS blmAssign, SUM(blmMulai) AS blmMulai, SUM(sdgKerja) AS sdgKerja, SUM(selesai) AS selesai
-				, CASE WHEN SUM(blmMulai) + SUM(sdgKerja) = 0 THEN 'Kosong' ELSE 'Bekerja' END AS statusKerja
-			FROM (%s) AS dt
-			WHERE mekanik IS NOT NULL
-			GROUP BY site, mekanik
-			ORDER BY site, mekanik
-		) AS dt
-		GROUP BY site, statusKerja
-		ORDER BY site, statusKerja
-	`, mechanicStatusBaseSubquery)
-
-	var rawRows []rawCardRow
-	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&rawRows).Error; err != nil {
+	var masters []masterMekanikRow
+	if err := r.db.Raw(`SELECT site, leader, nama, jnsbengkel FROM mekanik ORDER BY site, jnsbengkel, nama`).Scan(&masters).Error; err != nil {
 		return nil, err
 	}
 
-	order := make([]string, 0)
-	bySite := make(map[string]*models.CsvMechanicSiteCard)
-	for _, row := range rawRows {
-		card, ok := bySite[row.Site]
-		if !ok {
-			card = &models.CsvMechanicSiteCard{Site: row.Site}
-			bySite[row.Site] = card
-			order = append(order, row.Site)
-		}
-		if row.StatusKerja == "Kosong" {
-			card.Kosong = row.Jml
-		} else if row.StatusKerja == "Bekerja" {
-			card.Bekerja = row.Jml
-		}
+	type workAggRow struct {
+		Site     string `gorm:"column:site"`
+		Mekanik  string `gorm:"column:mekanik"`
+		BlmMulai int    `gorm:"column:blmMulai"`
+		SdgKerja int    `gorm:"column:sdgKerja"`
+		Selesai  int    `gorm:"column:selesai"`
+	}
+	workQuery := fmt.Sprintf(`
+		SELECT site, mekanik
+			, SUM(blmMulai) AS blmMulai
+			, SUM(sdgKerja) AS sdgKerja
+			, SUM(selesai) AS selesai
+		FROM (%s) AS dt
+		WHERE mekanik IS NOT NULL
+		GROUP BY site, mekanik
+	`, mechanicStatusBaseSubquery)
+
+	var workRows []workAggRow
+	if err := r.dbHo.Raw(workQuery, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&workRows).Error; err != nil {
+		return nil, err
 	}
 
-	result := make([]models.CsvMechanicSiteCard, 0, len(order))
-	for _, site := range order {
-		result = append(result, *bySite[site])
+	workByName := make(map[string][]workAggRow, len(workRows))
+	siteSet := make(map[string]string) // lower -> display
+	for _, m := range masters {
+		s := strings.TrimSpace(m.Site)
+		if s != "" {
+			key := strings.ToLower(s)
+			if _, ok := siteSet[key]; !ok {
+				siteSet[key] = s
+			}
+		}
+	}
+	for _, w := range workRows {
+		nKey := strings.ToLower(strings.TrimSpace(w.Mekanik))
+		workByName[nKey] = append(workByName[nKey], w)
+	}
+
+	siteKeys := make([]string, 0, len(siteSet))
+	for k := range siteSet {
+		siteKeys = append(siteKeys, k)
+	}
+	sort.Strings(siteKeys)
+
+	result := make([]models.CsvMechanicSiteCard, 0, len(siteKeys))
+	for _, targetSite := range siteKeys {
+		card := models.CsvMechanicSiteCard{Site: siteSet[targetSite]}
+		for _, m := range masters {
+			nKey := strings.ToLower(strings.TrimSpace(m.Nama))
+			mSiteMatch := strings.ToLower(strings.TrimSpace(m.Site)) == targetSite
+
+			matchedWorks := workByName[nKey]
+			dtSiteMatch := false
+			var blmMulai, sdgKerja int
+			for _, w := range matchedWorks {
+				if strings.ToLower(strings.TrimSpace(w.Site)) == targetSite {
+					dtSiteMatch = true
+				}
+				blmMulai += w.BlmMulai
+				sdgKerja += w.SdgKerja
+			}
+			if !mSiteMatch && !dtSiteMatch {
+				continue
+			}
+			if blmMulai+sdgKerja > 0 {
+				card.Bekerja++
+			} else {
+				card.Kosong++
+			}
+		}
+		result = append(result, card)
 	}
 	return result, nil
 }
@@ -443,6 +485,9 @@ func (r *csvDashboardRepository) GetMechanicSiteDetail(site, tglAwal, tglAkhir s
 	if r.dbHo == nil {
 		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
 	}
+	if r.db == nil {
+		return nil, fmt.Errorf("database lokal (DB_CSV) tidak terhubung")
+	}
 
 	today := time.Now().Format("2006-01-02")
 	if tglAwal == "" {
@@ -452,22 +497,103 @@ func (r *csvDashboardRepository) GetMechanicSiteDetail(site, tglAwal, tglAkhir s
 		tglAkhir = today
 	}
 
-	query := fmt.Sprintf(`
+	type masterMekanikRow struct {
+		Site       string `gorm:"column:site"`
+		Leader     string `gorm:"column:leader"`
+		Nama       string `gorm:"column:nama"`
+		JnsBengkel string `gorm:"column:jnsbengkel"`
+	}
+	var masters []masterMekanikRow
+	if err := r.db.Raw(`SELECT site, leader, nama, jnsbengkel FROM mekanik ORDER BY site, jnsbengkel, nama`).Scan(&masters).Error; err != nil {
+		return nil, err
+	}
+
+	type workAggRow struct {
+		Site     string `gorm:"column:site"`
+		Mekanik  string `gorm:"column:mekanik"`
+		BlmMulai int    `gorm:"column:blmMulai"`
+		SdgKerja int    `gorm:"column:sdgKerja"`
+		Selesai  int    `gorm:"column:selesai"`
+	}
+	workQuery := fmt.Sprintf(`
 		SELECT site, mekanik
 			, SUM(blmMulai) AS blmMulai
 			, SUM(sdgKerja) AS sdgKerja
 			, SUM(selesai) AS selesai
-			, CASE WHEN SUM(blmMulai) + SUM(sdgKerja) = 0 THEN 'Kosong' ELSE 'Bekerja' END AS statusKerja
 		FROM (%s) AS dt
-		WHERE site = ? AND mekanik IS NOT NULL
+		WHERE mekanik IS NOT NULL
 		GROUP BY site, mekanik
-		ORDER BY site, statusKerja DESC, mekanik
 	`, mechanicStatusBaseSubquery)
 
-	var items []models.CsvMechanicSiteDetailItem
-	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir, site).Scan(&items).Error; err != nil {
+	var workRows []workAggRow
+	if err := r.dbHo.Raw(workQuery, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&workRows).Error; err != nil {
 		return nil, err
 	}
+
+	workByName := make(map[string][]workAggRow, len(workRows))
+	for _, w := range workRows {
+		key := strings.ToLower(strings.TrimSpace(w.Mekanik))
+		workByName[key] = append(workByName[key], w)
+	}
+
+	targetSite := strings.ToLower(strings.TrimSpace(site))
+	items := make([]models.CsvMechanicSiteDetailItem, 0, len(masters))
+	for _, m := range masters {
+		key := strings.ToLower(strings.TrimSpace(m.Nama))
+		mSiteMatch := strings.ToLower(strings.TrimSpace(m.Site)) == targetSite
+
+		matchedWorks := workByName[key]
+		dtSiteMatch := false
+		var blmMulai, sdgKerja, selesai int
+		for _, w := range matchedWorks {
+			if strings.ToLower(strings.TrimSpace(w.Site)) == targetSite {
+				dtSiteMatch = true
+			}
+			blmMulai += w.BlmMulai
+			sdgKerja += w.SdgKerja
+			selesai += w.Selesai
+		}
+
+		if !mSiteMatch && !dtSiteMatch {
+			continue
+		}
+
+		statusKerja := "Kosong"
+		if blmMulai+sdgKerja > 0 {
+			statusKerja = "Bekerja"
+		}
+
+		displaySite := m.Site
+		if strings.TrimSpace(displaySite) == "" {
+			displaySite = site
+		}
+
+		items = append(items, models.CsvMechanicSiteDetailItem{
+			Site:        displaySite,
+			Leader:      m.Leader,
+			Mekanik:     m.Nama,
+			JnsBengkel:  m.JnsBengkel,
+			BlmMulai:    blmMulai,
+			SdgKerja:    sdgKerja,
+			Selesai:     selesai,
+			StatusKerja: statusKerja,
+		})
+	}
+
+	// ORDER BY m.site ASC, statusKerja DESC, m.jnsbengkel ASC, m.nama ASC
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Site != items[j].Site {
+			return items[i].Site < items[j].Site
+		}
+		if items[i].StatusKerja != items[j].StatusKerja {
+			return items[i].StatusKerja > items[j].StatusKerja
+		}
+		if items[i].JnsBengkel != items[j].JnsBengkel {
+			return items[i].JnsBengkel < items[j].JnsBengkel
+		}
+		return strings.ToLower(items[i].Mekanik) < strings.ToLower(items[j].Mekanik)
+	})
+
 	return items, nil
 }
 

@@ -147,7 +147,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		operationRepo := repository.NewOperationRepository(dbHo)
 		spkRepo := repository.NewSpkRepository(dbHo)
 		warehouseRepo := repository.NewWarehouseRepository(dbHo)
-		perfMekanikRepo := repository.NewPerformanceMekanikRepository(dbHo)
+		perfMekanikRepo := repository.NewPerformanceMekanikRepository(dbCsv, dbHo)
 		mekanikProgressRepo := repository.NewMekanikProgressRepository(dbHo)
 
 		hoDashboardSvc := service.NewDashboardService(hoDashboardRepo)

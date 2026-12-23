@@ -188,6 +188,8 @@
               <tr>
                 <th class="py-2.5 px-3 w-12 text-center whitespace-nowrap">No</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Site / Area</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Leader</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Divisi</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Nama Mekanik</th>
                 <th class="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-200">Total Pekerjaan</th>
                 <th colspan="2" class="py-2.5 px-3 text-center whitespace-nowrap text-emerald-700 border-r border-slate-200">Sesuai</th>
@@ -199,7 +201,7 @@
             </thead>
             <tbody id="summaryTableBody" class="divide-y divide-slate-200/70">
               <tr>
-                <td colspan="12" class="py-10 text-center text-slate-400">
+                <td colspan="14" class="py-10 text-center text-slate-400">
                   <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
                   Memuat data performance mekanik...
                 </td>
@@ -368,7 +370,7 @@
       const tfoot = document.getElementById('summaryTableFoot');
       tbody.innerHTML = `
         <tr>
-          <td colspan="12" class="py-10 text-center text-slate-400">
+          <td colspan="14" class="py-10 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
             Memuat data performance mekanik...
           </td>
@@ -384,11 +386,11 @@
           populateAreaOptions(allRows);
           renderSummaryTable();
         } else {
-          tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="14" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Error fetching performance mekanik:', err);
-        tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="14" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>`;
       }
     }
 
@@ -425,7 +427,10 @@
 
       filteredRows = allRows.filter(r => {
         if (area !== 'ALL' && r.site !== area) return false;
-        if (kw && !(r.mekanik || '').toLowerCase().includes(kw) && !(r.site || '').toLowerCase().includes(kw)) return false;
+        if (kw) {
+          const hay = `${r.mekanik || ''} ${r.site || ''} ${r.leader || ''} ${r.divisi || ''}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
         return true;
       });
 
@@ -451,7 +456,7 @@
       const tfoot = document.getElementById('summaryTableFoot');
 
       if (filteredRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="12" class="py-10 text-center text-slate-400">Tidak ada data pada periode & filter ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14" class="py-10 text-center text-slate-400">Tidak ada data pada periode & filter ini.</td></tr>';
         tfoot.innerHTML = '';
         return;
       }
@@ -476,7 +481,9 @@
         return `
           <tr onclick="openMechanicDetail(${i})" class="hover:bg-blue-50/70 cursor-pointer transition">
             <td class="py-2 px-3 text-center text-slate-400 font-mono">${i + 1}</td>
-            <td class="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(r.site)}</td>
+            <td class="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(r.site || '-')}</td>
+            <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(r.leader || '-')}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${escapeHtml(r.divisi || '-')}</td>
             <td class="py-2 px-3 font-bold text-blue-700 hover:underline whitespace-nowrap">${escapeHtml(r.mekanik)}</td>
             <td class="py-2 px-3 text-right font-mono font-bold text-slate-800 border-r border-slate-200/80">${formatInt(r.total_pekerjaan)}</td>
             ${renderSplitMetricCells(r.sesuai, r.total_pekerjaan, 'text-emerald-700', 'text-emerald-600/80')}
@@ -496,7 +503,7 @@
 
       tfoot.innerHTML = `
         <tr>
-          <td colspan="3" class="py-2.5 px-3 text-right uppercase tracking-wider text-slate-600">Grand Total</td>
+          <td colspan="5" class="py-2.5 px-3 text-right uppercase tracking-wider text-slate-600">Grand Total</td>
           <td class="py-2.5 px-3 text-right font-mono text-slate-900 border-r border-slate-200/80">${formatInt(sumTotal)}</td>
           ${renderSplitMetricCells(sumSesuai, sumTotal, 'text-emerald-700', 'text-emerald-700', 'py-2.5')}
           ${renderSplitMetricCells(sumLewat, sumTotal, 'text-rose-700', 'text-rose-700', 'py-2.5')}
@@ -824,7 +831,7 @@
       if (miniStats) miniStats.innerHTML = '';
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" class="py-8 text-center text-slate-400">
+          <td colspan="8" class="py-8 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
             Memuat detail status mekanik...
           </td>
@@ -851,7 +858,7 @@
             `;
           }
           if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Tidak ada data mekanik untuk site ini.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data mekanik untuk site ini.</td></tr>';
             return;
           }
           tbody.innerHTML = items.map((it, idx) => {
@@ -863,6 +870,8 @@
               <tr onclick="openMechanicSiteJobsModal('${escapeHtml(it.site).replace(/'/g, "\\'")}', '${escapeHtml(it.mekanik).replace(/'/g, "\\'")}')" class="hover:bg-blue-50/70 cursor-pointer transition">
                 <td class="py-2 px-3 text-center text-slate-400 font-mono">${idx + 1}</td>
                 <td class="py-2 px-3 font-bold text-blue-700 hover:underline whitespace-nowrap">${escapeHtml(it.mekanik)}</td>
+                <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(it.leader || '-')}</td>
+                <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${escapeHtml(it.jns_bengkel || '-')}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-amber-700">${Number(it.blm_mulai || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-blue-700">${Number(it.sdg_kerja || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">${Number(it.selesai || 0)}</td>
@@ -871,11 +880,11 @@
             `;
           }).join('');
         } else {
-          tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat detail.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat detail.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Failed to fetch mechanic detail:', err);
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
       }
     }
 
@@ -967,6 +976,8 @@
           return {
             'No': i + 1,
             'Site': r.site,
+            'Leader': r.leader || '',
+            'Divisi': r.divisi || '',
             'Mekanik': r.mekanik,
             'Total Pekerjaan': r.total_pekerjaan,
             'Sesuai': r.sesuai,
@@ -1029,7 +1040,7 @@
 
   <!-- MODAL DETAIL STATUS MEKANIK PER SITE -->
   <div id="mechanicSiteModal" onclick="if (event.target === this) closeMechanicSiteModal();" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
       <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shrink-0">
         <div>
           <div class="flex flex-wrap items-center gap-2">
@@ -1053,6 +1064,8 @@
             <tr>
               <th class="py-2.5 px-3 w-12 text-center whitespace-nowrap">No</th>
               <th class="py-2.5 px-3 whitespace-nowrap">Mekanik</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Leader</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">Jns Bengkel</th>
               <th class="py-2.5 px-3 text-right whitespace-nowrap text-amber-700">Belum Mulai</th>
               <th class="py-2.5 px-3 text-right whitespace-nowrap text-blue-700">Sedang Kerja</th>
               <th class="py-2.5 px-3 text-right whitespace-nowrap text-emerald-700">Selesai</th>
