@@ -9,9 +9,9 @@ type CsvDashboardService interface {
 	GetVisitorSummary() (*models.DashboardVisitorSummary, error)
 	GetAreas() ([]string, error)
 	GetCategoryDashboardData(area string) (*models.CsvDashboardDataResponse, error)
-	GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error)
-	GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error)
-	GetMechanicSiteJobs(site, mekanik string) ([]models.MekanikProgressItem, error)
+	GetMechanicSiteCards(tglAwal, tglAkhir string) ([]models.CsvMechanicSiteCard, error)
+	GetMechanicSiteDetail(site, tglAwal, tglAkhir string) ([]models.CsvMechanicSiteDetailItem, error)
+	GetMechanicSiteJobs(site, mekanik, tglAwal, tglAkhir string) ([]models.MekanikProgressItem, error)
 }
 
 type csvDashboardService struct {
@@ -34,14 +34,14 @@ func (s *csvDashboardService) GetCategoryDashboardData(area string) (*models.Csv
 	return s.repo.GetCategoryDashboardData(area)
 }
 
-func (s *csvDashboardService) GetMechanicSiteCards() ([]models.CsvMechanicSiteCard, error) {
-	return s.repo.GetMechanicSiteCards()
+func (s *csvDashboardService) GetMechanicSiteCards(tglAwal, tglAkhir string) ([]models.CsvMechanicSiteCard, error) {
+	return s.repo.GetMechanicSiteCards(tglAwal, tglAkhir)
 }
 
-func (s *csvDashboardService) GetMechanicSiteDetail(site string) ([]models.CsvMechanicSiteDetailItem, error) {
-	return s.repo.GetMechanicSiteDetail(site)
+func (s *csvDashboardService) GetMechanicSiteDetail(site, tglAwal, tglAkhir string) ([]models.CsvMechanicSiteDetailItem, error) {
+	return s.repo.GetMechanicSiteDetail(site, tglAwal, tglAkhir)
 }
 
-func (s *csvDashboardService) GetMechanicSiteJobs(site, mekanik string) ([]models.MekanikProgressItem, error) {
-	return s.repo.GetMechanicSiteJobs(site, mekanik)
+func (s *csvDashboardService) GetMechanicSiteJobs(site, mekanik, tglAwal, tglAkhir string) ([]models.MekanikProgressItem, error) {
+	return s.repo.GetMechanicSiteJobs(site, mekanik, tglAwal, tglAkhir)
 }

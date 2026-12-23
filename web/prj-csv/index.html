@@ -790,7 +790,8 @@
       const container = document.getElementById('mechanicSiteCards');
       if (!container) return;
       try {
-        const res = await fetch('/api/v1/csv/dashboard/mechanic-cards');
+        const today = getTodayDash();
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-cards?tglawal=${encodeURIComponent(today)}&tglakhir=${encodeURIComponent(today)}`);
         const json = await res.json();
         if (json.status === 'success' && Array.isArray(json.data)) {
           container.innerHTML = json.data.map(c => `
@@ -815,6 +816,181 @@
       }
     }
 
+    let siteJobsItems = [];
+    let siteJobsFilteredItems = [];
+    let siteJobsMeta = { site: '', mekanik: '' };
+
+    function getTodayDash() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function getSpkDateRangeDash() {
+      const today = getTodayDash();
+      return {
+        tglAwal: today,
+        tglAkhir: today
+      };
+    }
+
+    function openSpkDetailWindowDash(url) {
+      const width = Math.min(1320, window.screen.availWidth - 80);
+      const height = Math.min(860, window.screen.availHeight - 80);
+      const left = Math.max(0, (window.screen.availWidth - width) / 2);
+      const top = Math.max(0, (window.screen.availHeight - height) / 2);
+      const win = window.open(url, '_blank', `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no`);
+      if (win) win.focus();
+    }
+
+    async function openMechanicSiteJobsModal(site, mekanik) {
+      const modal = document.getElementById('mechanicSiteJobsModal');
+      const badgeSite = document.getElementById('siteJobsSiteBadge');
+      const titleMekanik = document.getElementById('siteJobsMekanikTitle');
+      const miniStats = document.getElementById('siteJobsMiniStats');
+      const tbody = document.getElementById('siteJobsTableBody');
+      if (!modal || !tbody) return;
+
+      siteJobsMeta = { site: site || '', mekanik: mekanik || '' };
+      if (titleMekanik) titleMekanik.textContent = mekanik || '-';
+      if (badgeSite) badgeSite.textContent = site || '-';
+      if (miniStats) miniStats.innerHTML = '';
+      document.getElementById('siteJobsSearchInput').value = '';
+      document.getElementById('siteJobsGroupFilter').value = 'ALL';
+
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="13" class="py-10 text-center text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
+            Memuat rincian pekerjaan mekanik...
+          </td>
+        </tr>
+      `;
+      modal.classList.remove('hidden');
+
+      try {
+        const today = getTodayDash();
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-jobs?site=${encodeURIComponent(site)}&mekanik=${encodeURIComponent(mekanik)}&tglawal=${encodeURIComponent(today)}&tglakhir=${encodeURIComponent(today)}`);
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.data)) {
+          siteJobsItems = json.data;
+          let cBlmMulai = 0, cSdgKerja = 0, cSelesai = 0;
+          siteJobsItems.forEach(it => {
+            if (it.urut === 2) cBlmMulai++;
+            else if (it.urut === 3) cSdgKerja++;
+            else if (it.urut === 9) cSelesai++;
+          });
+          if (miniStats) {
+            miniStats.innerHTML = `
+              <span class="bg-slate-800 text-slate-200 px-2 py-0.5 rounded font-semibold">Total: ${siteJobsItems.length}</span>
+              <span class="bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded font-semibold">Belum Mulai: ${cBlmMulai}</span>
+              <span class="bg-blue-500/20 text-blue-200 border border-blue-400/30 px-2 py-0.5 rounded font-semibold">Sedang Kerja: ${cSdgKerja}</span>
+              <span class="bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded font-semibold">Selesai: ${cSelesai}</span>
+            `;
+          }
+          renderSiteJobsTable();
+        } else {
+          tbody.innerHTML = `<tr><td colspan="13" class="py-10 text-center text-rose-500 font-semibold">${escapeHtmlDash(json.message || 'Gagal memuat pekerjaan.')}</td></tr>`;
+        }
+      } catch (err) {
+        console.error('Failed to fetch mechanic jobs:', err);
+        tbody.innerHTML = '<tr><td colspan="13" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+      }
+    }
+
+    function getNoteMekanikBadgeHtml(note) {
+      const n = String(note || '-');
+      let cls = 'bg-slate-100 text-slate-700 border-slate-200';
+      if (n.startsWith('7.')) cls = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      else if (n.startsWith('6.')) cls = 'bg-purple-100 text-purple-800 border-purple-200';
+      else if (n.startsWith('5.')) cls = 'bg-blue-100 text-blue-800 border-blue-200';
+      else if (n.startsWith('4.')) cls = 'bg-orange-100 text-orange-800 border-orange-200';
+      else if (n.startsWith('3.')) cls = 'bg-amber-100 text-amber-800 border-amber-200';
+      else if (n.startsWith('2.')) cls = 'bg-rose-100 text-rose-800 border-rose-200';
+      return `<span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${cls}">${escapeHtmlDash(n)}</span>`;
+    }
+
+    function renderSiteJobsTable() {
+      const kw = (document.getElementById('siteJobsSearchInput').value || '').trim().toLowerCase();
+      const grp = document.getElementById('siteJobsGroupFilter').value || 'ALL';
+
+      siteJobsFilteredItems = siteJobsItems.filter(it => {
+        if (grp !== 'ALL' && String(it.urut) !== grp) return false;
+        if (kw) {
+          const hay = `${it.spk} ${it.nopol} ${it.purpose} ${it.sku} ${it.service_name} ${it.notes} ${it.note_mekanik}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('siteJobsCountBadge').textContent = `${siteJobsFilteredItems.length} Pekerjaan`;
+      const tbody = document.getElementById('siteJobsTableBody');
+      if (siteJobsFilteredItems.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="13" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
+        return;
+      }
+
+      const { tglAwal, tglAkhir } = getSpkDateRangeDash();
+      tbody.innerHTML = siteJobsFilteredItems.map((it, idx) => {
+        const spkUrl = `/prj-csv/spk-detail?nopol=${encodeURIComponent(it.nopol || '')}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`;
+        const spkHtml = it.spk && it.spk !== '-' && it.nopol && it.nopol !== '-'
+          ? `<a href="${escapeHtmlDash(spkUrl)}" target="_blank" onclick="event.preventDefault(); openSpkDetailWindowDash(this.href);" class="text-blue-600 hover:text-blue-800 hover:underline font-semibold inline-flex items-center gap-1" title="Buka Detail SPK ${escapeHtmlDash(it.nopol)}">${escapeHtmlDash(it.spk)}<i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-75"></i></a>`
+          : `<span class="text-slate-600">${escapeHtmlDash(it.spk || '-')}</span>`;
+        const estText = it.est_wkt !== null && it.est_wkt !== undefined ? Number(it.est_wkt).toLocaleString('id-ID') : '-';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-1.5 px-2.5 text-center text-slate-400 font-mono">${idx + 1}</td>
+            <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">${spkHtml}</td>
+            <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtmlDash(it.nopol)}</td>
+            <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtmlDash(it.purpose)}</td>
+            <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtmlDash(it.sku)}</td>
+            <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtmlDash(it.service_name)}</td>
+            <td class="py-1.5 px-2.5 text-slate-600 max-w-[200px] truncate" title="${escapeHtmlDash(it.notes)}">${escapeHtmlDash(it.notes || '-')}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtmlDash(it.buka_spk)}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-blue-800 whitespace-nowrap">${escapeHtmlDash(it.mulai)}</td>
+            <td class="py-1.5 px-2.5 text-right font-mono text-slate-700 whitespace-nowrap">${estText}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-amber-800 whitespace-nowrap">${escapeHtmlDash(it.deadline)}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-emerald-700 whitespace-nowrap">${escapeHtmlDash(it.selesai)}</td>
+            <td class="py-1.5 px-2.5 whitespace-nowrap">${getNoteMekanikBadgeHtml(it.note_mekanik)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function closeMechanicSiteJobsModal() {
+      const modal = document.getElementById('mechanicSiteJobsModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function exportSiteJobsExcel() {
+      if (!siteJobsFilteredItems || siteJobsFilteredItems.length === 0) {
+        alert('Tidak ada rincian pekerjaan untuk diexport.');
+        return;
+      }
+      const rows = siteJobsFilteredItems.map((it, i) => ({
+        'No': i + 1,
+        'Site': it.site,
+        'Mekanik': it.mekanik,
+        'No. SPK': it.spk,
+        'Nopol': it.nopol,
+        'Purpose': it.purpose,
+        'SKU': it.sku,
+        'Service / Pekerjaan': it.service_name,
+        'Notes': it.notes,
+        'Buka SPK': it.buka_spk,
+        'Mulai': it.mulai,
+        'Est (Mnt)': it.est_wkt ?? '',
+        'Deadline': it.deadline,
+        'Selesai': it.selesai,
+        'Status': it.note_mekanik
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Pekerjaan_Mekanik');
+      const safeName = (siteJobsMeta.mekanik || 'Mekanik').replace(/[^a-zA-Z0-9_-]/g, '_');
+      XLSX.writeFile(wb, `Status_Pekerjaan_${safeName}.xlsx`);
+    }
+
     async function openMechanicSiteModal(site) {
       const modal = document.getElementById('mechanicDetailModal');
       const titleSite = document.getElementById('mechanicModalSiteBadge');
@@ -835,7 +1011,8 @@
       modal.classList.remove('hidden');
 
       try {
-        const res = await fetch(`/api/v1/csv/dashboard/mechanic-detail?site=${encodeURIComponent(site)}`);
+        const today = getTodayDash();
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-detail?site=${encodeURIComponent(site)}&tglawal=${encodeURIComponent(today)}&tglakhir=${encodeURIComponent(today)}`);
         const json = await res.json();
         if (json.status === 'success' && Array.isArray(json.data)) {
           const items = json.data;
@@ -861,9 +1038,9 @@
               ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-user-check text-[10px]"></i>Kosong</span>'
               : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200"><i class="fa-solid fa-user-gear text-[10px]"></i>Bekerja</span>';
             return `
-              <tr class="hover:bg-slate-50 transition">
+              <tr onclick="openMechanicSiteJobsModal('${escapeHtmlDash(it.site).replace(/'/g, "\\'")}', '${escapeHtmlDash(it.mekanik).replace(/'/g, "\\'")}')" class="hover:bg-blue-50/70 cursor-pointer transition">
                 <td class="py-2 px-3 text-center text-slate-400 font-mono">${idx + 1}</td>
-                <td class="py-2 px-3 font-bold text-slate-800 whitespace-nowrap">${escapeHtmlDash(it.mekanik)}</td>
+                <td class="py-2 px-3 font-bold text-blue-700 hover:underline whitespace-nowrap">${escapeHtmlDash(it.mekanik)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-amber-700">${Number(it.blm_mulai || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-blue-700">${Number(it.sdg_kerja || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">${Number(it.selesai || 0)}</td>
@@ -887,6 +1064,11 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const jobsModal = document.getElementById('mechanicSiteJobsModal');
+        if (jobsModal && !jobsModal.classList.contains('hidden')) {
+          closeMechanicSiteJobsModal();
+          return;
+        }
         const modal = document.getElementById('mechanicDetailModal');
         if (modal && !modal.classList.contains('hidden')) {
           closeMechanicSiteModal();
@@ -913,6 +1095,7 @@
             <span id="mechanicModalSiteBadge" class="bg-blue-500/30 text-blue-100 border border-blue-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full">-</span>
           </div>
           <div id="mechanicModalMiniStats" class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]"></div>
+          <div class="text-[11px] text-slate-400 mt-1">Klik nama mekanik untuk melihat rincian pekerjaan</div>
         </div>
         <button type="button" onclick="closeMechanicSiteModal()" class="bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer self-end sm:self-auto" title="Tutup (Esc)">
           <i class="fa-solid fa-xmark"></i> Tutup
@@ -931,6 +1114,74 @@
             </tr>
           </thead>
           <tbody id="mechanicModalTableBody" class="divide-y divide-slate-200/70"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LEVEL 2: RINCIAN PEKERJAAN MEKANIK DARI STATUS KERJA MEKANIK (OPSI 2) -->
+  <div id="mechanicSiteJobsModal" onclick="if (event.target === this) closeMechanicSiteJobsModal();" class="hidden fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shrink-0">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-base font-bold tracking-tight flex items-center gap-2">
+              <i class="fa-solid fa-wrench text-blue-400"></i>
+              <span id="siteJobsMekanikTitle">-</span>
+            </h3>
+            <span id="siteJobsSiteBadge" class="bg-blue-500/30 text-blue-100 border border-blue-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full">-</span>
+            <span class="bg-slate-700 text-slate-200 border border-slate-600 text-[11px] font-semibold px-2.5 py-0.5 rounded-full">Pekerjaan Aktif &amp; Selesai Hari Ini</span>
+          </div>
+          <div id="siteJobsMiniStats" class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]"></div>
+        </div>
+        <div class="flex items-center gap-2 self-end sm:self-auto">
+          <button type="button" onclick="exportSiteJobsExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer">
+            <i class="fa-solid fa-file-excel"></i> Export Excel
+          </button>
+          <button type="button" onclick="closeMechanicSiteJobsModal()" class="bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer" title="Tutup (Esc)">
+            <i class="fa-solid fa-xmark"></i> Tutup
+          </button>
+        </div>
+      </div>
+
+      <div class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-[11px]"></i>
+            <input type="text" id="siteJobsSearchInput" oninput="renderSiteJobsTable()" placeholder="Cari SPK / Nopol / Service / Status..."
+              class="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none w-64">
+          </div>
+          <select id="siteJobsGroupFilter" onchange="renderSiteJobsTable()"
+            class="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer">
+            <option value="ALL">Semua Status</option>
+            <option value="2">Belum Mulai</option>
+            <option value="3">Sedang Kerja</option>
+            <option value="9">Selesai</option>
+          </select>
+        </div>
+        <span id="siteJobsCountBadge" class="text-slate-500 font-semibold">0 Pekerjaan</span>
+      </div>
+
+      <div class="flex-1 overflow-auto">
+        <table class="w-full text-[11px] text-left border-collapse">
+          <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold text-[10.5px] sticky top-0 z-10 uppercase tracking-tight">
+            <tr>
+              <th class="py-2 px-2.5 w-10 text-center whitespace-nowrap">No</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">No. SPK</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Nopol</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Purpose</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">SKU</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Pekerjaan / Service</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Notes</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Buka SPK</th>
+              <th class="py-2 px-2.5 whitespace-nowrap text-blue-700">Mulai</th>
+              <th class="py-2 px-2.5 text-right whitespace-nowrap">Est (Mnt)</th>
+              <th class="py-2 px-2.5 whitespace-nowrap text-amber-700">Deadline</th>
+              <th class="py-2 px-2.5 whitespace-nowrap text-emerald-700">Selesai</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Status</th>
+            </tr>
+          </thead>
+          <tbody id="siteJobsTableBody" class="divide-y divide-slate-200/70"></tbody>
         </table>
       </div>
     </div>

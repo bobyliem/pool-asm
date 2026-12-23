@@ -67,7 +67,9 @@ func (h *CsvDashboardHandler) GetCategoryDashboardData(c *gin.Context) {
 }
 
 func (h *CsvDashboardHandler) GetMechanicSiteCards(c *gin.Context) {
-	data, err := h.service.GetMechanicSiteCards()
+	tglAwal := c.Query("tglawal")
+	tglAkhir := c.Query("tglakhir")
+	data, err := h.service.GetMechanicSiteCards(tglAwal, tglAkhir)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"status":  "error",
@@ -92,7 +94,9 @@ func (h *CsvDashboardHandler) GetMechanicSiteDetail(c *gin.Context) {
 		return
 	}
 
-	data, err := h.service.GetMechanicSiteDetail(site)
+	tglAwal := c.Query("tglawal")
+	tglAkhir := c.Query("tglakhir")
+	data, err := h.service.GetMechanicSiteDetail(site, tglAwal, tglAkhir)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"status":  "error",
@@ -118,7 +122,9 @@ func (h *CsvDashboardHandler) GetMechanicSiteJobs(c *gin.Context) {
 		return
 	}
 
-	data, err := h.service.GetMechanicSiteJobs(site, mekanik)
+	tglAwal := c.Query("tglawal")
+	tglAkhir := c.Query("tglakhir")
+	data, err := h.service.GetMechanicSiteJobs(site, mekanik, tglAwal, tglAkhir)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"status":  "error",

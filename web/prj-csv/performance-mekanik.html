@@ -80,8 +80,8 @@
                 </div>
                 <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 shrink-0"></i>
                 <input type="date" id="filterTglAwal"
-                  onchange="syncLocalDateDisplays()"
-                  oninput="syncLocalDateDisplays()"
+                  onchange="persistDateRangeToSession(); syncLocalDateDisplays()"
+                  oninput="persistDateRangeToSession(); syncLocalDateDisplays()"
                   onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
                   aria-label="Tanggal Awal"
                   style="opacity: 0;"
@@ -94,8 +94,8 @@
                 </div>
                 <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 shrink-0"></i>
                 <input type="date" id="filterTglAkhir"
-                  onchange="syncLocalDateDisplays()"
-                  oninput="syncLocalDateDisplays()"
+                  onchange="persistDateRangeToSession(); syncLocalDateDisplays()"
+                  oninput="persistDateRangeToSession(); syncLocalDateDisplays()"
                   onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
                   aria-label="Tanggal Akhir"
                   style="opacity: 0;"
@@ -341,9 +341,9 @@
       syncLocalDateDisplays();
     }
 
-    function applyFilter() {
-      const valAwal = document.getElementById('filterTglAwal').value || getToday();
-      const valAkhir = document.getElementById('filterTglAkhir').value || getToday();
+    function persistDateRangeToSession() {
+      const valAwal = document.getElementById('filterTglAwal')?.value || getToday();
+      const valAkhir = document.getElementById('filterTglAkhir')?.value || getToday();
       if (window.ASM_SESSION) {
         window.ASM_SESSION.setDateRange(valAwal, valAkhir);
       } else {
@@ -352,6 +352,11 @@
         sessionStorage.setItem('csv_spk_tglawal', valAwal);
         sessionStorage.setItem('csv_spk_tglakhir', valAkhir);
       }
+      return { tglAwal: valAwal, tglAkhir: valAkhir };
+    }
+
+    function applyFilter() {
+      persistDateRangeToSession();
       syncLocalDateDisplays();
       loadSummaryData();
     }
@@ -630,7 +635,8 @@
       const container = document.getElementById('mechanicSiteCards');
       if (!container) return;
       try {
-        const res = await fetch('/api/v1/csv/dashboard/mechanic-cards');
+        const { tglAwal, tglAkhir } = getActiveDateRange();
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-cards?tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`);
         const json = await res.json();
         if (json.status === 'success' && Array.isArray(json.data)) {
           container.innerHTML = json.data.map(c => `
@@ -685,7 +691,8 @@
       modal.classList.remove('hidden');
 
       try {
-        const res = await fetch(`/api/v1/csv/dashboard/mechanic-jobs?site=${encodeURIComponent(site)}&mekanik=${encodeURIComponent(mekanik)}`);
+        const { tglAwal, tglAkhir } = getActiveDateRange();
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-jobs?site=${encodeURIComponent(site)}&mekanik=${encodeURIComponent(mekanik)}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`);
         const json = await res.json();
         if (json.status === 'success' && Array.isArray(json.data)) {
           siteJobsItems = json.data;
@@ -826,7 +833,8 @@
       modal.classList.remove('hidden');
 
       try {
-        const res = await fetch(`/api/v1/csv/dashboard/mechanic-detail?site=${encodeURIComponent(site)}`);
+        const { tglAwal, tglAkhir } = getActiveDateRange();
+        const res = await fetch(`/api/v1/csv/dashboard/mechanic-detail?site=${encodeURIComponent(site)}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`);
         const json = await res.json();
         if (json.status === 'success' && Array.isArray(json.data)) {
           const items = json.data;
