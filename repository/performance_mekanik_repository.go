@@ -133,18 +133,24 @@ func (r *performanceMekanikRepository) GetSummary(tglAwal, tglAkhir, area string
 		})
 	}
 
-	// ORDER BY m.site, m.jnsbengkel, m.leader, m.nama
+	// ORDER BY m.site, m.leader, m.jnsbengkel, m.nama
 	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].Site != rows[j].Site {
-			return rows[i].Site < rows[j].Site
+		si := strings.ToLower(strings.TrimSpace(rows[i].Site))
+		sj := strings.ToLower(strings.TrimSpace(rows[j].Site))
+		if si != sj {
+			return si < sj
 		}
-		if rows[i].Divisi != rows[j].Divisi {
-			return rows[i].Divisi < rows[j].Divisi
+		li := strings.ToLower(strings.TrimSpace(rows[i].Leader))
+		lj := strings.ToLower(strings.TrimSpace(rows[j].Leader))
+		if li != lj {
+			return li < lj
 		}
-		if rows[i].Leader != rows[j].Leader {
-			return rows[i].Leader < rows[j].Leader
+		di := strings.ToLower(strings.TrimSpace(rows[i].Divisi))
+		dj := strings.ToLower(strings.TrimSpace(rows[j].Divisi))
+		if di != dj {
+			return di < dj
 		}
-		return strings.ToLower(rows[i].Mekanik) < strings.ToLower(rows[j].Mekanik)
+		return strings.ToLower(strings.TrimSpace(rows[i].Mekanik)) < strings.ToLower(strings.TrimSpace(rows[j].Mekanik))
 	})
 
 	return rows, nil

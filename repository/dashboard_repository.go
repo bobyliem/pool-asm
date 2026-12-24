@@ -580,18 +580,22 @@ func (r *csvDashboardRepository) GetMechanicSiteDetail(site, tglAwal, tglAkhir s
 		})
 	}
 
-	// ORDER BY m.site ASC, statusKerja DESC, m.jnsbengkel ASC, m.nama ASC
+	// ORDER BY statusKerja DESC, leader ASC, jnsbengkel ASC, mekanik ASC
 	sort.Slice(items, func(i, j int) bool {
-		if items[i].Site != items[j].Site {
-			return items[i].Site < items[j].Site
-		}
 		if items[i].StatusKerja != items[j].StatusKerja {
 			return items[i].StatusKerja > items[j].StatusKerja
 		}
-		if items[i].JnsBengkel != items[j].JnsBengkel {
-			return items[i].JnsBengkel < items[j].JnsBengkel
+		li := strings.ToLower(strings.TrimSpace(items[i].Leader))
+		lj := strings.ToLower(strings.TrimSpace(items[j].Leader))
+		if li != lj {
+			return li < lj
 		}
-		return strings.ToLower(items[i].Mekanik) < strings.ToLower(items[j].Mekanik)
+		ji := strings.ToLower(strings.TrimSpace(items[i].JnsBengkel))
+		jj := strings.ToLower(strings.TrimSpace(items[j].JnsBengkel))
+		if ji != jj {
+			return ji < jj
+		}
+		return strings.ToLower(strings.TrimSpace(items[i].Mekanik)) < strings.ToLower(strings.TrimSpace(items[j].Mekanik))
 	})
 
 	return items, nil
