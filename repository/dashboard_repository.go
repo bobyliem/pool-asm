@@ -677,7 +677,7 @@ func (r *csvDashboardRepository) GetMechanicSiteJobs(site, mekanik, tglAwal, tgl
 			ORDER BY s.id, noteMekanik
 		) AS dt
 		WHERE site = ? AND mekanik = ?
-		ORDER BY urut ASC, noteMekanik ASC, bukaSpk DESC
+		ORDER BY dt.mulai ASC
 	`
 
 	var items []models.MekanikProgressItem
