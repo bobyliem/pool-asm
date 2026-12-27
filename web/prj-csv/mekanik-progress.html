@@ -166,27 +166,25 @@
               <tr>
                 <th class="py-2 px-2.5 w-10 text-center whitespace-nowrap">No</th>
                 <th class="py-2 px-2.5 whitespace-nowrap">Site</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">No. SPK</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">Nopol</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">Purpose</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">Buka SPK</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">Close SPK</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">SKU</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">Service Name</th>
-                <th class="py-2 px-2.5 text-center whitespace-nowrap">Qty</th>
-                <th class="py-2 px-2.5 whitespace-nowrap">Notes</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Divisi</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Leader</th>
                 <th class="py-2 px-2.5 whitespace-nowrap">Mekanik</th>
                 <th class="py-2 px-2.5 whitespace-nowrap text-blue-700">Mulai</th>
                 <th class="py-2 px-2.5 text-right whitespace-nowrap">Est (Mnt)</th>
                 <th class="py-2 px-2.5 whitespace-nowrap text-amber-700">Deadline</th>
                 <th class="py-2 px-2.5 whitespace-nowrap text-emerald-700">Selesai</th>
                 <th class="py-2 px-2.5 whitespace-nowrap">Note Mekanik</th>
-                <th class="py-2 px-2.5 text-center whitespace-nowrap">Urut</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Service Name</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">No. SPK</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Nopol</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Buka SPK</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Close SPK</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">Notes</th>
               </tr>
             </thead>
             <tbody id="progressTableBody" class="divide-y divide-slate-200/70">
               <tr>
-                <td colspan="18" class="py-10 text-center text-slate-400">
+                <td colspan="16" class="py-10 text-center text-slate-400">
                   <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
                   Memuat data mekanik progress...
                 </td>
@@ -327,7 +325,7 @@
       const tbody = document.getElementById('progressTableBody');
       tbody.innerHTML = `
         <tr>
-          <td colspan="18" class="py-10 text-center text-slate-400">
+          <td colspan="16" class="py-10 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
             Memuat data mekanik progress...
           </td>
@@ -343,11 +341,11 @@
           renderStatusCards();
           renderTable();
         } else {
-          tbody.innerHTML = `<tr><td colspan="18" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="16" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat data.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Error fetching mekanik progress:', err);
-        tbody.innerHTML = '<tr><td colspan="18" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="16" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
       }
     }
 
@@ -402,7 +400,7 @@
       filteredItems = allItems.filter(it => {
         if (activeStatusFilter !== 'ALL' && it.note_mekanik !== activeStatusFilter) return false;
         if (kw) {
-          const hay = `${it.site} ${it.spk} ${it.nopol} ${it.purpose} ${it.sku} ${it.service_name} ${it.notes} ${it.mekanik} ${it.note_mekanik}`.toLowerCase();
+          const hay = `${it.site} ${it.divisi} ${it.leader} ${it.mekanik} ${it.service_name} ${it.note_mekanik} ${it.spk} ${it.nopol} ${it.notes}`.toLowerCase();
           if (!hay.includes(kw)) return false;
         }
         return true;
@@ -412,7 +410,7 @@
       const tbody = document.getElementById('progressTableBody');
 
       if (filteredItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="18" class="py-10 text-center text-slate-400">Tidak ada data untuk filter ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="16" class="py-10 text-center text-slate-400">Tidak ada data untuk filter ini.</td></tr>';
         return;
       }
 
@@ -420,22 +418,20 @@
         <tr class="hover:bg-blue-50/50 transition">
           <td class="py-1.5 px-2.5 text-center text-slate-400 font-mono">${i + 1}</td>
           <td class="py-1.5 px-2.5 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(it.site)}</td>
-          <td class="py-1.5 px-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">${escapeHtml(it.spk)}</td>
-          <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(it.nopol)}</td>
-          <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(it.purpose)}</td>
-          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.buka_spk)}</td>
-          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.close_spk)}</td>
-          <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.sku)}</td>
-          <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(it.service_name)}</td>
-          <td class="py-1.5 px-2.5 text-center font-mono whitespace-nowrap">${it.qty ?? 0}</td>
-          <td class="py-1.5 px-2.5 text-slate-600 max-w-[220px] truncate" title="${escapeHtml(it.notes)}">${escapeHtml(it.notes || '-')}</td>
+          <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(it.divisi || '-')}</td>
+          <td class="py-1.5 px-2.5 text-slate-600 whitespace-nowrap">${escapeHtml(it.leader || '-')}</td>
           <td class="py-1.5 px-2.5 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(it.mekanik)}</td>
           <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-blue-800 whitespace-nowrap">${escapeHtml(it.mulai)}</td>
           <td class="py-1.5 px-2.5 text-right font-mono text-slate-700 whitespace-nowrap">${it.est_wkt !== null && it.est_wkt !== undefined ? it.est_wkt : '-'}</td>
           <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-amber-800 whitespace-nowrap">${escapeHtml(it.deadline)}</td>
           <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-emerald-700 whitespace-nowrap">${escapeHtml(it.selesai)}</td>
           <td class="py-1.5 px-2.5 whitespace-nowrap">${getStatusBadge(it.note_mekanik)}</td>
-          <td class="py-1.5 px-2.5 text-center font-mono text-slate-500 whitespace-nowrap">${it.urut}</td>
+          <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(it.service_name)}</td>
+          <td class="py-1.5 px-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">${escapeHtml(it.spk)}</td>
+          <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(it.nopol)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.buka_spk)}</td>
+          <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.close_spk)}</td>
+          <td class="py-1.5 px-2.5 text-slate-600 max-w-[220px] truncate" title="${escapeHtml(it.notes)}">${escapeHtml(it.notes || '-')}</td>
         </tr>
       `).join('');
     }
@@ -449,22 +445,20 @@
       const rows = filteredItems.map((it, i) => ({
         'No': i + 1,
         'Site': it.site,
-        'No. SPK': it.spk,
-        'Nopol': it.nopol,
-        'Purpose': it.purpose,
-        'Buka SPK': it.buka_spk,
-        'Close SPK': it.close_spk,
-        'SKU': it.sku,
-        'Service Name': it.service_name,
-        'Qty': it.qty,
-        'Notes': it.notes,
+        'Divisi': it.divisi || '-',
+        'Leader': it.leader || '-',
         'Mekanik': it.mekanik,
         'Mulai': it.mulai,
         'Est Wkt (Mnt)': it.est_wkt ?? '',
         'Deadline': it.deadline,
         'Selesai': it.selesai,
         'Note Mekanik': it.note_mekanik,
-        'Urut': it.urut
+        'Service Name': it.service_name,
+        'No. SPK': it.spk,
+        'Nopol': it.nopol,
+        'Buka SPK': it.buka_spk,
+        'Close SPK': it.close_spk,
+        'Notes': it.notes
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();

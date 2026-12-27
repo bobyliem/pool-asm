@@ -60,16 +60,10 @@ func (r *mekanikProgressRepository) GetData(area, purpose, tglAwal, tglAkhir str
 	var items []models.MekanikProgressItem
 	query := `
 		SELECT IFNULL(s.name, '-') AS site
-			, IFNULL(so.number, '-') AS spk
-			, IFNULL(v.plate_number, '-') AS nopol
-			, IFNULL(so.category_value, '-') AS purpose
-			, IFNULL(DATE_FORMAT(so.releasedAt, '%d-%b-%y %H:%i'), '-') AS bukaSpk
-			, IFNULL(DATE_FORMAT(so.completedAt, '%d-%b-%y %H:%i'), '-') AS closeSpk
-			, IFNULL(sv.code, '-') AS sku
-			, IFNULL(sv.name, '-') AS serviceName
-			, IFNULL(sod.qty, 0) AS qty
-			, IFNULL(sod.notes, '') AS notes
+			, IFNULL(m.jnsbengkel, '-') AS divisi
+			, IFNULL(m.leader, '-') AS leader
 			, IFNULL(u.name, '-') AS mekanik
+			, IFNULL(sv.name, '-') AS serviceName
 			, IFNULL(DATE_FORMAT(sod.startedAt, '%d-%b-%y %H:%i'), '-') AS mulai
 			, sod.estimated_time AS estWkt
 			, IFNULL(DATE_FORMAT(sod.startedAt + INTERVAL sod.estimated_time MINUTE, '%d-%b-%y %H:%i'), '-') AS deadline
@@ -83,26 +77,23 @@ func (r *mekanikProgressRepository) GetData(area, purpose, tglAwal, tglAkhir str
 				WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.NotStarted-Queue'
 				WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.NotStarted-OverTime'
 			END, '-') AS noteMekanik
-			, IFNULL(CASE
-				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
-				WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 9
-				WHEN u.name IS NULL THEN 1
-				WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
-				WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN 3
-				WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN 2
-				WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN 2
-			END, 0) AS urut
+			, IFNULL(so.number, '-') AS spk
+			, IFNULL(v.plate_number, '-') AS nopol
+			, IFNULL(DATE_FORMAT(so.releasedAt, '%d-%b-%y %H:%i'), '-') AS bukaSpk
+			, IFNULL(DATE_FORMAT(so.completedAt, '%d-%b-%y %H:%i'), '-') AS closeSpk
+			, IFNULL(sod.notes, '') AS notes
 		FROM workshop.service_order_details sod
 		LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
 		LEFT JOIN workshop.services sv ON sod.serviceId = sv.id
 		LEFT JOIN workshop.sites s ON so.siteId = s.id
 		LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
 		LEFT JOIN workshop.users u ON sod.mechanicId = u.id
+		LEFT JOIN pool.mekanik m ON u.name = m.nama
 		WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
 			AND (so.completedAt IS NULL OR DATE(so.completedAt) BETWEEN ? AND ?)
 			AND (? = '' OR ? = 'ALL' OR ? = 'Semua Area' OR s.name = ?)
 			AND (? = '' OR ? = 'ALL' OR so.category_value = ?)
-		ORDER BY s.id, noteMekanik
+		ORDER BY s.id, m.nama, sod.startedAt
 	`
 
 	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, area, area, area, area, purpose, purpose, purpose).Scan(&items).Error; err != nil {

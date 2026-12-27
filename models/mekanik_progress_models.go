@@ -3,6 +3,8 @@ package models
 // MekanikProgressItem merepresentasikan 1 baris progress pengerjaan detail service mekanik.
 type MekanikProgressItem struct {
 	Site        string  `gorm:"column:site" json:"site"`
+	Divisi      string  `gorm:"column:divisi" json:"divisi"`
+	Leader      string  `gorm:"column:leader" json:"leader"`
 	Spk         string  `gorm:"column:spk" json:"spk"`
 	Nopol       string  `gorm:"column:nopol" json:"nopol"`
 	Purpose     string  `gorm:"column:purpose" json:"purpose"`
