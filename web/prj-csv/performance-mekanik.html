@@ -689,7 +689,7 @@
 
       tbody.innerHTML = `
         <tr>
-          <td colspan="13" class="py-10 text-center text-slate-400">
+          <td colspan="12" class="py-10 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
             Memuat rincian pekerjaan mekanik...
           </td>
@@ -719,11 +719,11 @@
           }
           renderSiteJobsTable();
         } else {
-          tbody.innerHTML = `<tr><td colspan="13" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat pekerjaan.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat pekerjaan.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Failed to fetch mechanic jobs:', err);
-        tbody.innerHTML = '<tr><td colspan="13" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat menghubungi server.</td></tr>';
       }
     }
 
@@ -755,7 +755,7 @@
       document.getElementById('siteJobsCountBadge').textContent = `${siteJobsFilteredItems.length} Pekerjaan`;
       const tbody = document.getElementById('siteJobsTableBody');
       if (siteJobsFilteredItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="13" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
         return;
       }
 
@@ -774,13 +774,12 @@
             <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(it.purpose)}</td>
             <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.sku)}</td>
             <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(it.service_name)}</td>
-            <td class="py-1.5 px-2.5 text-slate-600 max-w-[200px] truncate" title="${escapeHtml(it.notes)}">${escapeHtml(it.notes || '-')}</td>
-            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.buka_spk)}</td>
             <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-blue-800 whitespace-nowrap">${escapeHtml(it.mulai)}</td>
             <td class="py-1.5 px-2.5 text-right font-mono text-slate-700 whitespace-nowrap">${it.est_wkt !== null && it.est_wkt !== undefined ? formatInt(it.est_wkt) : '-'}</td>
             <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-amber-800 whitespace-nowrap">${escapeHtml(it.deadline)}</td>
             <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-emerald-700 whitespace-nowrap">${escapeHtml(it.selesai)}</td>
             <td class="py-1.5 px-2.5 whitespace-nowrap">${getNoteMekanikBadgeHtml(it.note_mekanik)}</td>
+            <td class="py-1.5 px-2.5 text-slate-600 max-w-[200px] truncate" title="${escapeHtml(it.notes)}">${escapeHtml(it.notes || '-')}</td>
           </tr>
         `;
       }).join('');
@@ -805,13 +804,12 @@
         'Purpose': it.purpose,
         'SKU': it.sku,
         'Service / Pekerjaan': it.service_name,
-        'Notes': it.notes,
-        'Buka SPK': it.buka_spk,
         'Mulai': it.mulai,
         'Est (Mnt)': it.est_wkt ?? '',
         'Deadline': it.deadline,
         'Selesai': it.selesai,
-        'Status': it.note_mekanik
+        'Status': it.note_mekanik,
+        'Notes': it.notes
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -1131,13 +1129,12 @@
               <th class="py-2 px-2.5 whitespace-nowrap">Purpose</th>
               <th class="py-2 px-2.5 whitespace-nowrap">SKU</th>
               <th class="py-2 px-2.5 whitespace-nowrap">Pekerjaan / Service</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">Notes</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">Buka SPK</th>
               <th class="py-2 px-2.5 whitespace-nowrap text-blue-700">Mulai</th>
               <th class="py-2 px-2.5 text-right whitespace-nowrap">Est (Mnt)</th>
               <th class="py-2 px-2.5 whitespace-nowrap text-amber-700">Deadline</th>
               <th class="py-2 px-2.5 whitespace-nowrap text-emerald-700">Selesai</th>
               <th class="py-2 px-2.5 whitespace-nowrap">Status</th>
+              <th class="py-2 px-2.5 whitespace-nowrap">Notes</th>
             </tr>
           </thead>
           <tbody id="siteJobsTableBody" class="divide-y divide-slate-200/70"></tbody>
