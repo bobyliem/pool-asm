@@ -1596,72 +1596,118 @@ func (r *solarRepository) GetDashboardSolarUnits(filter models.DashboardSolarFil
 		})
 	}
 
-	// Query Rekap 3 Hari Terakhir Unit Anak per Induk Tangki dari dt_solar_summary
-	rekapMap := make(map[string][]models.DashboardIndukRekapItem)
-
-	var rekapQuery string
-	var rekapArgs []interface{}
-
+	// Query Rekap 3 Hari Terakhir (H-2, H-1, H) Unit Anak per Induk Tangki dari dt_solar_summary
+	endDate := time.Now()
 	if cleanTgl != "" {
-		rekapQuery = `
-			WITH daily_summary AS (
-				SELECT 
-					u.induk as induk_id,
-					COALESCE(parent.unit, '') as induk_name,
-					DATE_FORMAT(s.tgl, '%Y-%m-%d') as tgl,
-					DATE_FORMAT(s.tgl, '%d-%b-%Y') as tgl_label,
-					ROUND(SUM(COALESCE(s.isi, 0)), 1) as total_isi,
-					ROUND(SUM(COALESCE(s.pakai, 0)), 1) as total_pakai,
-					COUNT(DISTINCT s.unit) as unit_count,
-					ROW_NUMBER() OVER (PARTITION BY u.induk ORDER BY s.tgl DESC) as rn
-				FROM dt_solar_summary s
-				JOIN dt_solar_unit u ON s.unit = u.unit
-				JOIN dt_solar_unit parent ON u.induk = parent.id
-				WHERE u.tangki = 'No' AND parent.tangki = 'Yes' AND s.tgl <= ?
-				GROUP BY u.induk, parent.unit, s.tgl
-			)
-			SELECT induk_id, induk_name, tgl, tgl_label, total_isi, total_pakai, unit_count
-			FROM daily_summary
-			WHERE rn <= 3
-			ORDER BY induk_id ASC, tgl ASC
-		`
-		rekapArgs = append(rekapArgs, cleanTgl)
-	} else {
-		rekapQuery = `
-			WITH daily_summary AS (
-				SELECT 
-					u.induk as induk_id,
-					COALESCE(parent.unit, '') as induk_name,
-					DATE_FORMAT(s.tgl, '%Y-%m-%d') as tgl,
-					DATE_FORMAT(s.tgl, '%d-%b-%Y') as tgl_label,
-					ROUND(SUM(COALESCE(s.isi, 0)), 1) as total_isi,
-					ROUND(SUM(COALESCE(s.pakai, 0)), 1) as total_pakai,
-					COUNT(DISTINCT s.unit) as unit_count,
-					ROW_NUMBER() OVER (PARTITION BY u.induk ORDER BY s.tgl DESC) as rn
-				FROM dt_solar_summary s
-				JOIN dt_solar_unit u ON s.unit = u.unit
-				JOIN dt_solar_unit parent ON u.induk = parent.id
-				WHERE u.tangki = 'No' AND parent.tangki = 'Yes'
-				GROUP BY u.induk, parent.unit, s.tgl
-			)
-			SELECT induk_id, induk_name, tgl, tgl_label, total_isi, total_pakai, unit_count
-			FROM daily_summary
-			WHERE rn <= 3
-			ORDER BY induk_id ASC, tgl ASC
-		`
-	}
-
-	var rekapRows []models.DashboardIndukRekapItem
-	if err := r.db.Raw(rekapQuery, rekapArgs...).Scan(&rekapRows).Error; err == nil {
-		for _, row := range rekapRows {
-			if row.IndukName != "" {
-				rekapMap[row.IndukName] = append(rekapMap[row.IndukName], row)
-			}
-			rekapMap[fmt.Sprintf("%d", row.IndukID)] = append(rekapMap[fmt.Sprintf("%d", row.IndukID)], row)
+		if parsed, parseErr := time.Parse("2006-01-02", cleanTgl); parseErr == nil {
+			endDate = parsed
 		}
 	}
+	startDateStr := endDate.AddDate(0, 0, -2).Format("2006-01-02")
+	endDateStr := endDate.Format("2006-01-02")
+
+	rekapQuery := `
+		SELECT 
+			u.induk as induk_id,
+			COALESCE(parent.unit, '') as induk_name,
+			DATE_FORMAT(s.tgl, '%Y-%m-%d') as tgl,
+			DATE_FORMAT(s.tgl, '%d-%b-%Y') as tgl_label,
+			ROUND(SUM(COALESCE(s.isi, 0)), 1) as total_isi,
+			ROUND(SUM(COALESCE(s.pakai, 0)), 1) as total_pakai,
+			COUNT(DISTINCT s.unit) as unit_count
+		FROM dt_solar_summary s
+		JOIN dt_solar_unit u ON s.unit = u.unit
+		JOIN dt_solar_unit parent ON u.induk = parent.id
+		WHERE u.tangki = 'No' AND parent.tangki = 'Yes' AND s.tgl >= ? AND s.tgl <= ?
+		GROUP BY u.induk, parent.unit, s.tgl
+		ORDER BY induk_id ASC, tgl ASC
+	`
+
+	var rekapRows []models.DashboardIndukRekapItem
+	_ = r.db.Raw(rekapQuery, startDateStr, endDateStr).Scan(&rekapRows).Error
+
+	indukNames := make(map[int]string)
+	for _, it := range items {
+		if it.Induk > 0 {
+			if it.IndukName != "" && it.IndukName != "-" {
+				indukNames[it.Induk] = it.IndukName
+			} else if _, exists := indukNames[it.Induk]; !exists {
+				indukNames[it.Induk] = ""
+			}
+		}
+		if strings.EqualFold(it.Tangki, "Yes") && it.ID > 0 {
+			indukNames[it.ID] = it.Unit
+		}
+	}
+	rekapMap := buildIndukRekap3Days(endDate, indukNames, rekapRows)
 
 	return items, rekapMap, nil
+}
+
+// buildIndukRekap3Days menyusun tepat 3 hari kalender terakhir (endDate-2 s/d endDate) per induk tangki,
+// mengisi hari yang tidak memiliki transaksi dengan nilai 0.
+func buildIndukRekap3Days(endDate time.Time, indukNames map[int]string, rows []models.DashboardIndukRekapItem) map[string][]models.DashboardIndukRekapItem {
+	rekapMap := make(map[string][]models.DashboardIndukRekapItem)
+	names := make(map[int]string, len(indukNames))
+	for id, name := range indukNames {
+		names[id] = name
+	}
+
+	byIndukDate := make(map[int]map[string]models.DashboardIndukRekapItem)
+	for _, row := range rows {
+		if row.IndukName != "" {
+			names[row.IndukID] = row.IndukName
+		} else if _, exists := names[row.IndukID]; !exists {
+			names[row.IndukID] = ""
+		}
+		if _, ok := byIndukDate[row.IndukID]; !ok {
+			byIndukDate[row.IndukID] = make(map[string]models.DashboardIndukRekapItem)
+		}
+		byIndukDate[row.IndukID][row.Tgl] = row
+	}
+
+	targetDates := make([]struct {
+		tgl      string
+		tglLabel string
+	}, 0, 3)
+	for offset := -2; offset <= 0; offset++ {
+		d := endDate.AddDate(0, 0, offset)
+		targetDates = append(targetDates, struct {
+			tgl      string
+			tglLabel string
+		}{
+			tgl:      d.Format("2006-01-02"),
+			tglLabel: d.Format("02-Jan-2006"),
+		})
+	}
+
+	for indukID, indukName := range names {
+		series := make([]models.DashboardIndukRekapItem, 0, 3)
+		for _, td := range targetDates {
+			if row, ok := byIndukDate[indukID][td.tgl]; ok {
+				if row.TglLabel == "" {
+					row.TglLabel = td.tglLabel
+				}
+				series = append(series, row)
+			} else {
+				series = append(series, models.DashboardIndukRekapItem{
+					IndukID:    indukID,
+					IndukName:  indukName,
+					Tgl:        td.tgl,
+					TglLabel:   td.tglLabel,
+					TotalIsi:   0,
+					TotalPakai: 0,
+					UnitCount:  0,
+				})
+			}
+		}
+		if indukName != "" {
+			rekapMap[indukName] = series
+		}
+		rekapMap[fmt.Sprintf("%d", indukID)] = series
+	}
+
+	return rekapMap
 }
 
 // SubmitColokan executes CALL sp_solar for colokan input
