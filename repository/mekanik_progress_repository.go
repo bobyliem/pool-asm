@@ -93,7 +93,7 @@ func (r *mekanikProgressRepository) GetData(area, purpose, tglAwal, tglAkhir str
 			AND (so.completedAt IS NULL OR DATE(so.completedAt) BETWEEN ? AND ?)
 			AND (? = '' OR ? = 'ALL' OR ? = 'Semua Area' OR s.name = ?)
 			AND (? = '' OR ? = 'ALL' OR so.category_value = ?)
-		ORDER BY s.id, m.nama, sod.startedAt
+		ORDER BY site ASC, divisi ASC, leader ASC, mekanik ASC, sod.startedAt DESC
 	`
 
 	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, area, area, area, area, purpose, purpose, purpose).Scan(&items).Error; err != nil {
