@@ -38,7 +38,10 @@ type WhatsAppBot struct {
 	isLoggedIn bool
 	isConnected bool
 
-	dedupMap sync.Map
+	dedupMap             sync.Map
+	storingMsgMap        sync.Map
+	storingSenderMap     sync.Map
+	pendingStoringLocMap sync.Map
 	mu       sync.RWMutex
 }
 
@@ -511,6 +514,78 @@ func extractMessageBody(msg *waProto.Message) string {
 	return ""
 }
 
+// unwrapMessage membuka wrapper Ephemeral/ViewOnce pada pesan whatsmeow.
+func unwrapMessage(msg *waProto.Message) *waProto.Message {
+	if msg == nil {
+		return nil
+	}
+	if msg.GetEphemeralMessage() != nil && msg.GetEphemeralMessage().GetMessage() != nil {
+		return unwrapMessage(msg.GetEphemeralMessage().GetMessage())
+	}
+	if msg.GetViewOnceMessage() != nil && msg.GetViewOnceMessage().GetMessage() != nil {
+		return unwrapMessage(msg.GetViewOnceMessage().GetMessage())
+	}
+	if msg.GetViewOnceMessageV2() != nil && msg.GetViewOnceMessageV2().GetMessage() != nil {
+		return unwrapMessage(msg.GetViewOnceMessageV2().GetMessage())
+	}
+	if msg.GetDocumentWithCaptionMessage() != nil && msg.GetDocumentWithCaptionMessage().GetMessage() != nil {
+		return unwrapMessage(msg.GetDocumentWithCaptionMessage().GetMessage())
+	}
+	return msg
+}
+
+// extractLocationInfo mengekstrak URL Google Maps dari pesan Share Location / Live Location WhatsApp.
+func extractLocationInfo(msg *waProto.Message) (string, bool) {
+	inner := unwrapMessage(msg)
+	if inner == nil {
+		return "", false
+	}
+	if loc := inner.GetLocationMessage(); loc != nil {
+		if loc.DegreesLatitude != nil && loc.DegreesLongitude != nil {
+			return fmt.Sprintf("https://maps.google.com/?q=%.7f,%.7f", loc.GetDegreesLatitude(), loc.GetDegreesLongitude()), loc.GetIsLive()
+		}
+		if u := strings.TrimSpace(loc.GetURL()); u != "" {
+			return u, loc.GetIsLive()
+		}
+	}
+	if live := inner.GetLiveLocationMessage(); live != nil {
+		if live.DegreesLatitude != nil && live.DegreesLongitude != nil {
+			return fmt.Sprintf("https://maps.google.com/?q=%.7f,%.7f", live.GetDegreesLatitude(), live.GetDegreesLongitude()), true
+		}
+	}
+	return "", false
+}
+
+// extractQuotedStanzaID mengambil ID pesan yang di-reply/quote dari ContextInfo jika ada.
+func extractQuotedStanzaID(msg *waProto.Message) string {
+	inner := unwrapMessage(msg)
+	if inner == nil {
+		return ""
+	}
+	if ext := inner.GetExtendedTextMessage(); ext != nil && ext.GetContextInfo() != nil {
+		return ext.GetContextInfo().GetStanzaID()
+	}
+	if loc := inner.GetLocationMessage(); loc != nil && loc.GetContextInfo() != nil {
+		return loc.GetContextInfo().GetStanzaID()
+	}
+	if live := inner.GetLiveLocationMessage(); live != nil && live.GetContextInfo() != nil {
+		return live.GetContextInfo().GetStanzaID()
+	}
+	if img := inner.GetImageMessage(); img != nil && img.GetContextInfo() != nil {
+		return img.GetContextInfo().GetStanzaID()
+	}
+	return ""
+}
+
+// extractImageMessage mengekstrak ImageMessage dari pesan WhatsApp (termasuk Ephemeral/ViewOnce).
+func extractImageMessage(msg *waProto.Message) *waProto.ImageMessage {
+	inner := unwrapMessage(msg)
+	if inner == nil {
+		return nil
+	}
+	return inner.GetImageMessage()
+}
+
 // isAllowedSelfMessage mengecek apakah pesan dari nomor bot sendiri diizinkan untuk diproses
 func isAllowedSelfMessage(body string) bool {
 	lower := strings.ToLower(strings.TrimSpace(body))
@@ -520,6 +595,7 @@ func isAllowedSelfMessage(body string) bool {
 	prefixes := []string{
 		"idgroup", "idgrup", "infogroup", "infogrup", "groupid", "grupid", "cekid",
 		"setgroupsolar", "setgrupsolar", "unsetgroupsolar", "unsetgrupsolar",
+		"setgroupstoring", "setgrupstoring", "unsetgroupstoring", "unsetgrupstoring",
 		"help", "bantuan",
 	}
 	for _, p := range prefixes {
@@ -584,10 +660,11 @@ func (b *WhatsAppBot) eventHandler(evt interface{}) {
 		fmt.Printf("❌ [WhatsApp] Bot telah Logged Out dari WhatsApp: %s (Reason: %v)\n", v.PermanentDisconnectDescription(), v.Reason)
 
 	case *events.Message:
-		// 1. Ekstrak isi teks pesan (mendukung pesan biasa, extended text, maupun disappearing/ephemeral)
-		body := extractMessageBody(v.Message)
-		body = strings.TrimSpace(body)
-		if body == "" {
+		// 1. Ekstrak isi teks pesan dan/atau koordinat Share Location WhatsApp
+		body := strings.TrimSpace(extractMessageBody(v.Message))
+		mapsURL, isLiveLoc := extractLocationInfo(v.Message)
+		quotedMsgID := extractQuotedStanzaID(v.Message)
+		if body == "" && mapsURL == "" {
 			return
 		}
 
@@ -609,6 +686,15 @@ func (b *WhatsAppBot) eventHandler(evt interface{}) {
 
 		// 5. Resolusi Nomor Pengirim untuk Cek Hak Akses (konversi LID ke nomor telepon asli jika perlu)
 		senderPhone := b.resolveSenderPhone(v)
+		if mapsURL != "" && body == "" {
+			fmt.Printf("[WhatsApp] Share Location dari %s (Chat: %s) -> Nomor Asli: %s | Maps: %s (live=%v)\n",
+				v.Info.Sender, v.Info.Chat, senderPhone, mapsURL, isLiveLoc)
+			if reply := b.handleStoringLocation(v.Info.Chat, senderPhone, quotedMsgID, mapsURL); reply != "" {
+				b.replyText(v.Info.Chat, reply)
+			}
+			return
+		}
+
 		fmt.Printf("[WhatsApp] Pesan dari %s (Alt: %s, Chat: %s) -> Nomor Asli: %s | Pesan: %s\n",
 			v.Info.Sender, v.Info.SenderAlt, v.Info.Chat, senderPhone, body)
 
@@ -617,7 +703,8 @@ func (b *WhatsAppBot) eventHandler(evt interface{}) {
 
 		// 6. Jalankan router perintah
 		waTimestamp := v.Info.Timestamp
-		b.handleIncomingCommand(targetChat, v.Info.Sender, senderPhone, body, &waTimestamp)
+		hasPhoto := extractImageMessage(v.Message) != nil
+		b.handleIncomingCommand(targetChat, v.Info.Sender, senderPhone, msgID, quotedMsgID, body, hasPhoto, &waTimestamp)
 	}
 }
 
@@ -661,7 +748,27 @@ func (b *WhatsAppBot) resolveSenderPhone(msg *events.Message) string {
 }
 
 // handleIncomingCommand memproses keyword dan mengirimkan balasan
-func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, senderPhone, body string, waTimestamp *time.Time) {
+func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, senderPhone, msgID, quotedMsgID, body string, hasPhoto bool, waTimestamp *time.Time) {
+	// --- Deteksi Laporan Mobil Storing (bukan perintah slash, tapi teks bebas) ---
+	if isStoringReport(body) {
+		reply, entry := b.handleStoringReport(chatJID, msgID, senderPhone, body, hasPhoto, waTimestamp)
+		if reply != "" {
+			replyID := b.replyTextWithID(chatJID, reply)
+			if entry != nil && replyID != "" {
+				b.storingMsgMap.Store(replyID, entry)
+			}
+		}
+		return
+	}
+	// --- Deteksi Link Google Maps susulan untuk Laporan Storing ---
+	if !strings.HasPrefix(strings.TrimSpace(body), "/") {
+		if mapsURL := ExtractGoogleMapsURL(body); mapsURL != "" {
+			if reply := b.handleStoringLocation(chatJID, senderPhone, quotedMsgID, mapsURL); reply != "" {
+				b.replyText(chatJID, reply)
+				return
+			}
+		}
+	}
 	// --- Deteksi Laporan Solar (bukan perintah slash, tapi teks bebas) ---
 	if isSolarReport(body) {
 		reply := b.handleSolarReport(chatJID, body, senderPhone, waTimestamp)
@@ -792,6 +899,12 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 	case "/unsetgrupsolar", "/unsetgroupsolar", "unsetgrupsolar", "unsetgroupsolar":
 		reply = b.handleCommandUnsetGrupSolar(chatJID, senderPhone)
 
+	case "/setgrupstoring", "/setgroupstoring", "setgrupstoring", "setgroupstoring":
+		reply = b.handleCommandSetGrupStoring(chatJID, senderPhone, parameter)
+
+	case "/unsetgrupstoring", "/unsetgroupstoring", "unsetgrupstoring", "unsetgroupstoring":
+		reply = b.handleCommandUnsetGrupStoring(chatJID, senderPhone)
+
 	case "/cekunit", "cekunit":
 		reply = b.handleCommandCekUnit(parameter)
 
@@ -809,8 +922,13 @@ func (b *WhatsAppBot) handleIncomingCommand(chatJID, senderJID types.JID, sender
 
 // replyText mengirim balasan langsung ke chat pengirim
 func (b *WhatsAppBot) replyText(chatJID types.JID, text string) {
+	_ = b.replyTextWithID(chatJID, text)
+}
+
+// replyTextWithID mengirim balasan langsung ke chat pengirim dan mengembalikan message ID hasil kirim
+func (b *WhatsAppBot) replyTextWithID(chatJID types.JID, text string) string {
 	if b.client == nil || !b.client.IsConnected() {
-		return
+		return ""
 	}
 
 	// Simulasi status mengetik (typing indicator) untuk naturalitas & mencegah deteksi spam
@@ -821,11 +939,13 @@ func (b *WhatsAppBot) replyText(chatJID types.JID, text string) {
 		Conversation: proto.String(text),
 	}
 
-	_, err := b.client.SendMessage(context.Background(), chatJID, msg)
+	resp, err := b.client.SendMessage(context.Background(), chatJID, msg)
 	_ = b.client.SendChatPresence(context.Background(), chatJID, types.ChatPresencePaused, types.ChatPresenceMediaText)
 	if err != nil {
 		fmt.Printf("⚠️ [WhatsApp] Error sending reply to %s: %v\n", chatJID.String(), err)
+		return ""
 	}
+	return resp.ID
 }
 
 // handleCommandTarikData: sinkronisasi spreadsheet manual oleh admin
@@ -882,6 +1002,24 @@ func (b *WhatsAppBot) cleanupDedupLoop() {
 			}
 			return true
 		})
+		b.storingMsgMap.Range(func(key, value interface{}) bool {
+			if e, ok := value.(*storingTrackEntry); ok && now.Sub(e.CreatedAt) > 2*time.Hour {
+				b.storingMsgMap.Delete(key)
+			}
+			return true
+		})
+		b.storingSenderMap.Range(func(key, value interface{}) bool {
+			if e, ok := value.(*storingTrackEntry); ok && now.Sub(e.CreatedAt) > 2*time.Hour {
+				b.storingSenderMap.Delete(key)
+			}
+			return true
+		})
+		b.pendingStoringLocMap.Range(func(key, value interface{}) bool {
+			if p, ok := value.(pendingStoringLocation); ok && now.Sub(p.CreatedAt) > 30*time.Minute {
+				b.pendingStoringLocMap.Delete(key)
+			}
+			return true
+		})
 	}
 }
 
@@ -905,108 +1043,159 @@ func (b *WhatsAppBot) handleCommandIdGrup(chatJID types.JID, senderPhone string)
 		}
 	}
 
-	targetGroup := GetTargetSolarGroup(b.dbCsv)
-	isSolarGroup := targetGroup != "" && targetGroup == chatJID.String()
-
+	chatID := chatJID.String()
+	targetSolar := GetTargetSolarGroup(b.dbCsv)
+	isSolarGroup := targetSolar != "" && targetSolar == chatID
 	statusSolar := "❌ Belum diset sebagai grup solar"
 	if isSolarGroup {
 		statusSolar = "✅ *AKTIF sebagai Grup Resmi Laporan Solar*"
-	} else if targetGroup != "" {
-		statusSolar = "⚠️ Grup ini *BUKAN* grup solar (Grup solar terdaftar: `" + targetGroup + "`)"
+	} else if targetSolar != "" {
+		statusSolar = "⚠️ Grup ini *BUKAN* grup solar (Grup solar terdaftar: `" + targetSolar + "`)"
+	}
+
+	targetStoring := GetTargetStoringGroup(b.dbCsv)
+	isStoringGroup := targetStoring != "" && targetStoring == chatID
+	statusStoring := "❌ Belum diset sebagai grup storing"
+	if isStoringGroup {
+		statusStoring = "✅ *AKTIF sebagai Grup Resmi Laporan Storing*"
+	} else if targetStoring != "" {
+		statusStoring = "⚠️ Grup ini *BUKAN* grup storing (Grup storing terdaftar: `" + targetStoring + "`)"
 	}
 
 	var sb strings.Builder
 	sb.WriteString("📋 *INFORMASI GRUP WHATSAPP*\n")
 	sb.WriteString("------------------------------\n")
 	sb.WriteString(fmt.Sprintf("📌 *Nama*: %s\n", groupName))
-	sb.WriteString(fmt.Sprintf("🆔 *ID Grup*: `%s`\n", chatJID.String()))
+	sb.WriteString(fmt.Sprintf("🆔 *ID Grup*: `%s`\n", chatID))
 	if memberCount > 0 {
 		sb.WriteString(fmt.Sprintf("👥 *Anggota*: %d orang\n", memberCount))
 	}
 	sb.WriteString(fmt.Sprintf("⛽ *Status Laporan Solar*: %s\n", statusSolar))
-	sb.WriteString("🤖 *Versi Bot*: 29 Nov 2026 - v1.3 (Validasi Anomali Aktif)\n")
+	sb.WriteString(fmt.Sprintf("🚛 *Status Laporan Storing*: %s\n", statusStoring))
+	sb.WriteString("🤖 *Versi Bot*: 16 Des 2026 - v1.4 (Parser Solar & Storing Aktif)\n")
 	sb.WriteString("------------------------------\n")
-	if !isSolarGroup {
-		sb.WriteString("💡 *Tips*: Ketik */setgroupsolar* di grup ini untuk mengunci penerimaan laporan solar hanya di grup ini.")
+	if !isSolarGroup && !isStoringGroup {
+		sb.WriteString("💡 *Tips*: Ketik */setgroupsolar* atau */setgrupstoring* di grup ini untuk mengunci penerimaan laporan di grup ini.")
 	}
 
 	return sb.String()
 }
 
-// handleCommandSetGrupSolar: /setgrupsolar [id_grup_opsional / passkey] (Khusus Admin)
-func (b *WhatsAppBot) handleCommandSetGrupSolar(chatJID types.JID, senderPhone, parameter string) string {
+type groupConfigSpec struct {
+	idKey       string
+	nameKey     string
+	label       string
+	titleLabel  string
+	cmdSet      string
+	cmdUnset    string
+	getCurrent  func(*gorm.DB) string
+}
+
+var (
+	solarGroupSpec = groupConfigSpec{
+		idKey:      "wa_solar_group_id",
+		nameKey:    "wa_solar_group_name",
+		label:      "laporan solar",
+		titleLabel: "Grup Resmi Laporan Solar",
+		cmdSet:     "/setgrupsolar",
+		cmdUnset:   "/unsetgrupsolar",
+		getCurrent: GetTargetSolarGroup,
+	}
+	storingGroupSpec = groupConfigSpec{
+		idKey:      "wa_storing_group_id",
+		nameKey:    "wa_storing_group_name",
+		label:      "laporan storing",
+		titleLabel: "Grup Resmi Laporan Storing",
+		cmdSet:     "/setgrupstoring",
+		cmdUnset:   "/unsetgrupstoring",
+		getCurrent: GetTargetStoringGroup,
+	}
+)
+
+func (b *WhatsAppBot) setGroupConfig(chatJID types.JID, senderPhone, parameter string, spec groupConfigSpec) string {
 	param := strings.TrimSpace(parameter)
+	targetGroup := spec.getCurrent(b.dbCsv)
+	initialSetup := targetGroup == ""
 
-	targetGroup := GetTargetSolarGroup(b.dbCsv)
-	initialSetup := targetGroup == "" // Belum ada grup solar terdaftar di wa_config
-
-	// Cek otorisasi admin (via nomor HP atau passkey di tabel settings)
 	isAdmin := IsAdmin(b.dbCsv, senderPhone)
 	if !isAdmin && param != "" {
-		// Cek apakah parameter berisi getpass dari tabel settings
 		var count int64
 		_ = b.dbCsv.Table("settings").Where("getpass = ?", param).Count(&count)
 		if count > 0 {
 			isAdmin = true
-			param = "" // consume passkey
+			param = ""
 		}
 	}
 
-	// Jika bukan admin dan bukan setup pertama kali, minta otorisasi admin
 	if !isAdmin && !initialSetup {
-		return "⛔ Perintah */setgroupsolar* hanya dapat dijalankan oleh Admin.\n(Gunakan: `/setgroupsolar [password_admin]` jika nomor belum terdaftar)"
+		return fmt.Sprintf("⛔ Perintah *%s* hanya dapat dijalankan oleh Admin.\n(Gunakan: `%s [password_admin]` jika nomor belum terdaftar)", spec.cmdSet, spec.cmdSet)
 	}
 
 	targetJID := chatJID
 	if param != "" && strings.Contains(param, "@g.us") {
-		parsed, err := types.ParseJID(param)
-		if err == nil && parsed.Server == types.GroupServer {
+		if parsed, err := types.ParseJID(param); err == nil && parsed.Server == types.GroupServer {
 			targetJID = parsed
 		}
 	}
 
 	if targetJID.Server != types.GroupServer {
-		return "⚠️ Perintah */setgrupsolar* harus dijalankan di dalam WhatsApp Group atau menyertakan ID Grup: `/setgrupsolar <id_grup@g.us>`."
+		return fmt.Sprintf("⚠️ Perintah *%s* harus dijalankan di dalam WhatsApp Group atau menyertakan ID Grup: `%s <id_grup@g.us>`.", spec.cmdSet, spec.cmdSet)
 	}
 
 	groupName := "Grup WhatsApp"
 	if b.client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if info, err := b.client.GetGroupInfo(ctx, targetJID); err == nil && info != nil {
-			if info.Name != "" {
-				groupName = info.Name
-			}
+		if info, err := b.client.GetGroupInfo(ctx, targetJID); err == nil && info != nil && info.Name != "" {
+			groupName = info.Name
 		}
 	}
 
-	// Simpan ke wa_config
 	err := b.dbCsv.Exec(`
 		INSERT INTO wa_config (conf_key, conf_value)
-		VALUES ('wa_solar_group_id', ?)
+		VALUES (?, ?)
 		ON DUPLICATE KEY UPDATE conf_value = VALUES(conf_value)
-	`, targetJID.String()).Error
+	`, spec.idKey, targetJID.String()).Error
 	if err != nil {
-		return "❌ Gagal menyimpan konfigurasi grup solar: " + err.Error()
+		return fmt.Sprintf("❌ Gagal menyimpan konfigurasi grup %s: %s", spec.label, err.Error())
 	}
 
 	_ = b.dbCsv.Exec(`
 		INSERT INTO wa_config (conf_key, conf_value)
-		VALUES ('wa_solar_group_name', ?)
+		VALUES (?, ?)
 		ON DUPLICATE KEY UPDATE conf_value = VALUES(conf_value)
-	`, groupName).Error
+	`, spec.nameKey, groupName).Error
 
-	return fmt.Sprintf("✅ *SUKSES!*\n------------------------------\nGrup *%s* telah ditetapkan sebagai *Grup Resmi Laporan Solar*.\n🆔 ID: `%s`\n\nMulai sekarang, bot hanya akan memproses laporan solar yang dikirimkan di dalam grup ini.", groupName, targetJID.String())
+	return fmt.Sprintf("✅ *SUKSES!*\n------------------------------\nGrup *%s* telah ditetapkan sebagai *%s*.\n🆔 ID: `%s`\n\nMulai sekarang, bot hanya akan memproses %s yang dikirimkan di dalam grup ini.", groupName, spec.titleLabel, targetJID.String(), spec.label)
+}
+
+func (b *WhatsAppBot) unsetGroupConfig(senderPhone string, spec groupConfigSpec) string {
+	if !IsAdmin(b.dbCsv, senderPhone) {
+		return fmt.Sprintf("⛔ Perintah *%s* hanya dapat dijalankan oleh Admin.", spec.cmdUnset)
+	}
+
+	_ = b.dbCsv.Exec("DELETE FROM wa_config WHERE conf_key IN (?, ?)", spec.idKey, spec.nameKey)
+	return fmt.Sprintf("✅ Pembatasan grup %s telah dinonaktifkan.\nSekarang bot menerima %s dari semua chat/grup (mode bebas).", spec.label, spec.label)
+}
+
+// handleCommandSetGrupSolar: /setgrupsolar [id_grup_opsional / passkey] (Khusus Admin)
+func (b *WhatsAppBot) handleCommandSetGrupSolar(chatJID types.JID, senderPhone, parameter string) string {
+	return b.setGroupConfig(chatJID, senderPhone, parameter, solarGroupSpec)
 }
 
 // handleCommandUnsetGrupSolar: /unsetgrupsolar (Khusus Admin)
 func (b *WhatsAppBot) handleCommandUnsetGrupSolar(chatJID types.JID, senderPhone string) string {
-	if !IsAdmin(b.dbCsv, senderPhone) {
-		return "⛔ Perintah */unsetgrupsolar* hanya dapat dijalankan oleh Admin."
-	}
+	return b.unsetGroupConfig(senderPhone, solarGroupSpec)
+}
 
-	_ = b.dbCsv.Exec("DELETE FROM wa_config WHERE conf_key IN ('wa_solar_group_id', 'wa_solar_group_name')")
-	return "✅ Pembatasan grup laporan solar telah dinonaktifkan.\nSekarang bot menerima laporan solar dari semua chat/grup (mode bebas)."
+// handleCommandSetGrupStoring: /setgrupstoring [id_grup_opsional / passkey] (Khusus Admin)
+func (b *WhatsAppBot) handleCommandSetGrupStoring(chatJID types.JID, senderPhone, parameter string) string {
+	return b.setGroupConfig(chatJID, senderPhone, parameter, storingGroupSpec)
+}
+
+// handleCommandUnsetGrupStoring: /unsetgrupstoring (Khusus Admin)
+func (b *WhatsAppBot) handleCommandUnsetGrupStoring(chatJID types.JID, senderPhone string) string {
+	return b.unsetGroupConfig(senderPhone, storingGroupSpec)
 }
 
 // handleCommandCekUnit: /cekunit <nama unit> untuk memeriksa status data unit di dt_solar_unit

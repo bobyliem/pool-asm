@@ -152,6 +152,7 @@ func (r *authRepository) seedDefaultMenus() {
 		banMenus := []models.Menu{
 			{MmID: banMm.ID, Nama: "Data Ban Storing", Url: "/prj-csv/ban-storing/data", Icon: "fa-dharmachakra", Urut: "1", Aktif: 1},
 			{MmID: banMm.ID, Nama: "Summary Ban Storing", Url: "/prj-csv/ban-storing/summary", Icon: "fa-table-list", Urut: "2", Aktif: 1},
+			{MmID: banMm.ID, Nama: "Data Storing", Url: "/prj-csv/storing/data", Icon: "fa-truck-medical", Urut: "3", Aktif: 1},
 		}
 		for _, bm := range banMenus {
 			var existing models.Menu

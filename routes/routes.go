@@ -79,6 +79,8 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.StaticFile("/prj-csv/ban-storing/data", "./web/prj-csv/ban-storing/data.html")
 		pages.StaticFile("/prj-csv/ban-storing/summary", "./web/prj-csv/ban-storing/summary.html")
 		pages.StaticFile("/prj-csv/ban-storing", "./web/prj-csv/ban-storing/data.html")
+		pages.StaticFile("/prj-csv/storing/data", "./web/prj-csv/storing/data.html")
+		pages.StaticFile("/prj-csv/storing", "./web/prj-csv/storing/data.html")
 		pages.StaticFile("/prj-csv/spk-slash-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/spk-cust", "./web/prj-csv/spk-slash-cust.html")
 		pages.StaticFile("/prj-csv/summary-per-cust", "./web/prj-csv/summary-per-cust.html")
@@ -175,6 +177,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 	var stockpileSyncHandler *handler.StockpileSyncHandler
 	var cronHandler *handler.CronHandler
 	var banStoringHandler *handler.BanStoringHandler
+	var dataStoringHandler *handler.DataStoringHandler
 
 	csvSyncSvc := service.NewCsvSyncService(dbCsv)
 	csvSyncHandler := handler.NewCsvSyncHandler(csvSyncSvc)
@@ -212,6 +215,10 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		banStoringRepo := repository.NewBanStoringRepository(dbCsv)
 		banStoringSvc := service.NewBanStoringService(banStoringRepo)
 		banStoringHandler = handler.NewBanStoringHandler(banStoringSvc)
+
+		dataStoringRepo := repository.NewDataStoringRepository(dbCsv, dbHo)
+		dataStoringSvc := service.NewDataStoringService(dataStoringRepo)
+		dataStoringHandler = handler.NewDataStoringHandler(dataStoringSvc)
 
 		cronSvc := service.NewCronService(dbCsv, csvSyncSvc, solarSyncSvc, stockpileSyncSvc, waBot)
 		cronSvc.Start()
@@ -362,6 +369,15 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 			banStoringGroup.GET("/:id/logs", banStoringHandler.GetLogs)
 			banStoringGroup.POST("", banStoringHandler.Create)
 			banStoringGroup.PUT("/:id/mutasi", banStoringHandler.Mutasi)
+		}
+
+		// Data Storing (WA Group Storing) Endpoints
+		if dataStoringHandler != nil {
+			storingGroup := api.Group("/storing")
+			if authHandler != nil {
+				storingGroup.Use(authHandler.RequireAuth())
+			}
+			storingGroup.GET("/data", dataStoringHandler.GetData)
 		}
 
 		// Auth & Administrator Endpoints

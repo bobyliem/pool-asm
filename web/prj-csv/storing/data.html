@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Storing - Storing - ASM Workshop</title>
+  <link rel="icon" type="image/png" href="/web/images/logo-sar.png" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <!-- SheetJS for Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Modul Komponen Header & Sidebar -->
+  <script src="/web/components/header.js?v=24" defer></script>
+  <script src="/web/components/sidebar.js?v=25" defer></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 5px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans flex flex-col h-screen overflow-hidden">
+
+  <!-- MODUL HEADER -->
+  <app-header app-title="Sampurna Workshop (CSV)" user-name="admin"></app-header>
+
+  <!-- BODY CONTENT (SIDEBAR + MAIN) -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- MODUL NAVIGATION SIDEBAR -->
+    <app-sidebar active-menu="Data Storing"></app-sidebar>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 p-2.5 sm:p-4 overflow-y-auto bg-slate-50 flex flex-col gap-2.5 sm:gap-3">
+
+      <!-- Top Header & Date Session Filter -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 shrink-0">
+        <div class="text-left">
+          <h2 class="text-lg sm:text-xl font-bold text-gray-800 leading-tight">Data Storing</h2>
+          <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+            <i class="fa-regular fa-clock text-[10px] text-slate-400"></i>
+            <span>Update: <span id="lastUpdateText" class="font-semibold text-slate-700">-</span></span>
+          </div>
+        </div>
+
+        <!-- Right Controls: Search, Periode (tglawal tglakhir), Tampilkan -->
+        <div class="flex flex-wrap items-center justify-start lg:justify-end gap-1.5 sm:gap-2">
+          <!-- Search Filter -->
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1 shadow-xs">
+            <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
+            <input type="text" id="searchInput" oninput="renderTable()"
+              placeholder="Cari nopol, supir, kendala..."
+              class="text-xs text-slate-800 bg-transparent border-none focus:outline-none w-40 sm:w-52" />
+          </div>
+
+          <!-- Periode: tglawal tglakhir -->
+          <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1 shadow-xs">
+            <span class="text-[11px] font-semibold text-slate-600">Periode:</span>
+            <div class="relative flex items-center gap-1 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-1.5 sm:px-2 py-0.5 cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-700 text-[10px] sm:text-[11px]"></i>
+              <span id="filterTglAwalDisplay" class="font-bold text-slate-800 text-[11px] sm:text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[8px] sm:text-[9px] text-slate-500"></i>
+              <input type="date" id="filterTglAwal" onchange="onDateChange()"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Awal"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+            <div class="relative flex items-center gap-1 bg-slate-200 hover:bg-slate-300/70 border border-slate-300 rounded-md px-1.5 sm:px-2 py-0.5 cursor-pointer transition">
+              <i class="fa-regular fa-calendar-days text-slate-700 text-[10px] sm:text-[11px]"></i>
+              <span id="filterTglAkhirDisplay" class="font-bold text-slate-800 text-[11px] sm:text-xs whitespace-nowrap select-none">-</span>
+              <i class="fa-solid fa-chevron-down text-[8px] sm:text-[9px] text-slate-500"></i>
+              <input type="date" id="filterTglAkhir" onchange="onDateChange()"
+                onclick="if (typeof this.showPicker === 'function') { try { this.showPicker(); } catch (e) {} }"
+                aria-label="Tanggal Akhir"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+          </div>
+
+          <button type="button" onclick="fetchStoringData()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer transition">
+            <i id="refreshIcon" class="fa-solid fa-rotate text-[10px]"></i>
+            <span>Tampilkan</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards + Export Excel -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 sm:gap-2.5 shrink-0 items-stretch">
+        <div class="bg-white border border-slate-300 rounded-lg px-2.5 py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight">Total Laporan</span>
+          <span id="kpiTotal" class="text-sm sm:text-base font-extrabold text-slate-800 font-mono leading-tight mt-0.5">0</span>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-lg px-2.5 py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-amber-700 leading-tight">Muatan Isi</span>
+          <span id="kpiIsi" class="text-sm sm:text-base font-extrabold text-amber-700 font-mono leading-tight mt-0.5">0</span>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-lg px-2.5 py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-700 leading-tight">Muatan Kosong</span>
+          <span id="kpiKosong" class="text-sm sm:text-base font-extrabold text-emerald-700 font-mono leading-tight mt-0.5">0</span>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-lg px-2.5 py-2 shadow-xs flex flex-col justify-center">
+          <span class="block text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-700 leading-tight">Ada Maps</span>
+          <span id="kpiMaps" class="text-sm sm:text-base font-extrabold text-blue-700 font-mono leading-tight mt-0.5">0</span>
+        </div>
+
+        <button type="button" onclick="exportExcel()" class="col-span-2 sm:col-span-1 w-full h-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-2.5 py-2 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition text-xs font-bold leading-tight">
+          <i class="fa-solid fa-file-excel text-sm"></i>
+          <span>Export Excel</span>
+        </button>
+      </div>
+
+      <!-- Data Table -->
+      <div class="bg-white border border-slate-300 rounded-xl shadow-xs overflow-hidden flex flex-col flex-1 min-h-[420px]">
+        <div class="px-3 py-2 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-truck-medical text-blue-600 text-xs"></i>
+            <span class="text-xs font-bold text-slate-800">Daftar Laporan Mobil Storing</span>
+            <span id="periodBadge" class="bg-blue-100 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-full">-</span>
+          </div>
+          <span id="rowCountText" class="text-[11px] text-slate-500">0 data</span>
+        </div>
+
+        <div class="overflow-auto flex-1">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="sticky top-0 z-10 bg-slate-100 text-slate-700 text-[10.5px] font-bold uppercase border-b border-slate-300">
+              <tr>
+                <th class="py-2 px-2 text-center w-9 border-r border-slate-200">No</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Tgl</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">Maps</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 min-w-[150px]">Lokasi</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Nopol</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">No Bak</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Tipe Unit</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">Odometer</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Nama Sopir</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">No HP</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Planner</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">Muatan</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 min-w-[180px]">Kendala</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 min-w-[150px]">Kebutuhan</th>
+                <th class="py-2 px-2.5 whitespace-nowrap">WA Sender</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="15" class="py-12 text-center text-slate-400">Memuat data storing...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let allRows = [];
+
+    function escHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeMapsUrl(url) {
+      const s = String(url || '').trim();
+      if (s.startsWith('https://') || s.startsWith('http://')) return s;
+      return '';
+    }
+
+    function getTodayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatFilterDateDisplay(tglStr) {
+      if (!tglStr) return '-';
+      const clean = String(tglStr).substring(0, 10);
+      const parts = clean.split('-');
+      if (parts.length !== 3) return tglStr;
+      const year = parts[0];
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (isNaN(day) || !SHORT_MONTHS[monthIdx]) return tglStr;
+      return `${String(day).padStart(2, '0')}-${SHORT_MONTHS[monthIdx]}-${year}`;
+    }
+
+    function updateDateDisplays() {
+      const awalVal = document.getElementById('filterTglAwal')?.value || '';
+      const akhirVal = document.getElementById('filterTglAkhir')?.value || '';
+      const awalDisp = document.getElementById('filterTglAwalDisplay');
+      const akhirDisp = document.getElementById('filterTglAkhirDisplay');
+      if (awalDisp) awalDisp.textContent = formatFilterDateDisplay(awalVal);
+      if (akhirDisp) akhirDisp.textContent = formatFilterDateDisplay(akhirVal);
+
+      const badge = document.getElementById('periodBadge');
+      if (badge) {
+        badge.textContent = `${formatFilterDateDisplay(awalVal)} s/d ${formatFilterDateDisplay(akhirVal)}`;
+      }
+    }
+
+    function saveDateSession() {
+      const tglAwal = document.getElementById('filterTglAwal')?.value || '';
+      const tglAkhir = document.getElementById('filterTglAkhir')?.value || '';
+      if (tglAwal && tglAkhir) {
+        if (window.ASM_SESSION && typeof window.ASM_SESSION.setDateRange === 'function') {
+          window.ASM_SESSION.setDateRange(tglAwal, tglAkhir);
+        }
+        sessionStorage.setItem('tglawal', tglAwal);
+        sessionStorage.setItem('tglakhir', tglAkhir);
+        sessionStorage.setItem('tgl_awal', tglAwal);
+        sessionStorage.setItem('tgl_akhir', tglAkhir);
+        sessionStorage.setItem('asm_tgl_awal', tglAwal);
+        sessionStorage.setItem('asm_tgl_akhir', tglAkhir);
+      }
+    }
+
+    function initDateFilters() {
+      const today = getTodayString();
+      let tglAwal = '';
+      let tglAkhir = '';
+
+      if (window.ASM_SESSION && typeof window.ASM_SESSION.getDateRange === 'function') {
+        const range = window.ASM_SESSION.getDateRange();
+        tglAwal = range.tglAwal || '';
+        tglAkhir = range.tglAkhir || '';
+      }
+      if (!tglAwal) tglAwal = sessionStorage.getItem('tglawal') || sessionStorage.getItem('asm_tgl_awal') || sessionStorage.getItem('tgl_awal') || today;
+      if (!tglAkhir) tglAkhir = sessionStorage.getItem('tglakhir') || sessionStorage.getItem('asm_tgl_akhir') || sessionStorage.getItem('tgl_akhir') || tglAwal;
+
+      document.getElementById('filterTglAwal').value = tglAwal;
+      document.getElementById('filterTglAkhir').value = tglAkhir;
+      saveDateSession();
+      updateDateDisplays();
+    }
+
+    function onDateChange() {
+      let tglAwal = document.getElementById('filterTglAwal').value;
+      let tglAkhir = document.getElementById('filterTglAkhir').value;
+      if (tglAwal && tglAkhir && tglAwal > tglAkhir) {
+        document.getElementById('filterTglAkhir').value = tglAwal;
+      }
+      saveDateSession();
+      updateDateDisplays();
+    }
+
+    function getFilteredRows() {
+      const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+      if (!q) return allRows;
+      return allRows.filter(r => {
+        const haystack = [
+          r.nopol, r.nobak, r.tipe_unit, r.nama, r.hp, r.planner,
+          r.muatan, r.kendala, r.kebutuhan, r.lokasi, r.wa_sender
+        ].join(' ').toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+
+    function renderTable() {
+      const rows = getFilteredRows();
+      const tbody = document.getElementById('tableBody');
+      const countEl = document.getElementById('rowCountText');
+      if (countEl) countEl.textContent = `${rows.length} data`;
+
+      let countIsi = 0;
+      let countKosong = 0;
+      let countMaps = 0;
+      rows.forEach(r => {
+        const m = String(r.muatan || '').toLowerCase();
+        if (m.includes('isi')) countIsi++;
+        else if (m.includes('kosong')) countKosong++;
+        if (safeMapsUrl(r.maps)) countMaps++;
+      });
+
+      document.getElementById('kpiTotal').textContent = rows.length;
+      document.getElementById('kpiIsi').textContent = countIsi;
+      document.getElementById('kpiKosong').textContent = countKosong;
+      document.getElementById('kpiMaps').textContent = countMaps;
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="15" class="py-12 text-center text-slate-400">Tidak ada data storing pada periode ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map((r, i) => {
+        const mLower = String(r.muatan || '').toLowerCase();
+        let muatanBadge = `<span class="text-slate-400">-</span>`;
+        if (mLower.includes('isi')) {
+          muatanBadge = `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">${escHtml(r.muatan)}</span>`;
+        } else if (mLower.includes('kosong')) {
+          muatanBadge = `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">${escHtml(r.muatan)}</span>`;
+        } else if (r.muatan) {
+          muatanBadge = `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">${escHtml(r.muatan)}</span>`;
+        }
+
+        const mapsHref = safeMapsUrl(r.maps);
+        const mapsCell = mapsHref
+          ? `<a href="${escHtml(mapsHref)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[10.5px] transition"><i class="fa-solid fa-map-location-dot text-[10px]"></i>Maps</a>`
+          : `<span class="text-slate-400">-</span>`;
+
+        return `
+          <tr class="hover:bg-blue-50/40 transition">
+            <td class="py-1.5 px-2 text-center text-slate-500 border-r border-slate-200 font-mono">${i + 1}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-medium text-slate-700">${escHtml(formatFilterDateDisplay(r.tgl))}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">${mapsCell}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-700">${escHtml(r.lokasi || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-bold text-slate-900">${escHtml(r.nopol || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-slate-700">${escHtml(r.nobak || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap text-slate-700">${escHtml(r.tipe_unit || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono whitespace-nowrap text-slate-700">${escHtml(r.odometer || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap text-slate-800">${escHtml(r.nama || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-slate-700">${escHtml(r.hp || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap text-slate-700">${escHtml(r.planner || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">${muatanBadge}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-800">${escHtml(r.kendala || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-700">${escHtml(r.kebutuhan || '-')}</td>
+            <td class="py-1.5 px-2.5 whitespace-nowrap font-mono text-slate-600">${escHtml(r.wa_sender || '-')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function fetchStoringData() {
+      const tglAwal = document.getElementById('filterTglAwal').value || getTodayString();
+      const tglAkhir = document.getElementById('filterTglAkhir').value || tglAwal;
+      saveDateSession();
+      updateDateDisplays();
+
+      const icon = document.getElementById('refreshIcon');
+      const tbody = document.getElementById('tableBody');
+      if (icon) icon.classList.add('fa-spin');
+      tbody.innerHTML = `<tr><td colspan="15" class="py-12 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Memuat data storing...</td></tr>`;
+
+      try {
+        const res = await fetch(`/api/v1/storing/data?tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`);
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success') {
+          throw new Error(json.message || 'Gagal mengambil data');
+        }
+        allRows = Array.isArray(json.data) ? json.data : [];
+        const now = new Date();
+        document.getElementById('lastUpdateText').textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        renderTable();
+      } catch (err) {
+        allRows = [];
+        tbody.innerHTML = `<tr><td colspan="15" class="py-12 text-center text-rose-600 font-semibold">${escHtml(err.message)}</td></tr>`;
+      } finally {
+        if (icon) icon.classList.remove('fa-spin');
+      }
+    }
+
+    function exportExcel() {
+      const rows = getFilteredRows();
+      if (!rows.length) {
+        alert('Tidak ada data untuk diexport.');
+        return;
+      }
+      const data = rows.map((r, i) => ({
+        No: i + 1,
+        Tanggal: r.tgl || '',
+        Nopol: r.nopol || '',
+        'No Bak': r.nobak || '',
+        'Tipe Unit': r.tipe_unit || '',
+        Odometer: r.odometer || '',
+        'Nama Sopir': r.nama || '',
+        'No HP': r.hp || '',
+        Planner: r.planner || '',
+        Muatan: r.muatan || '',
+        Kendala: r.kendala || '',
+        Kebutuhan: r.kebutuhan || '',
+        Lokasi: r.lokasi || '',
+        Maps: r.maps || '',
+        'WA Sender': r.wa_sender || ''
+      }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Data Storing');
+      const awal = document.getElementById('filterTglAwal').value || getTodayString();
+      const akhir = document.getElementById('filterTglAkhir').value || awal;
+      XLSX.writeFile(wb, `Data_Storing_${awal}_sd_${akhir}.xlsx`);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initDateFilters();
+      fetchStoringData();
+    });
+  </script>
+</body>
+</html>
