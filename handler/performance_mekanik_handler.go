@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"asm/service"
@@ -51,12 +53,16 @@ func (h *PerformanceMekanikHandler) GetDetail(c *gin.Context) {
 	site := c.Query("site")
 	mekanik := c.Query("mekanik")
 	all := c.Query("all")
-	if all != "1" && (site == "" || mekanik == "") {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"status":  "error",
-			"message": "Parameter site dan mekanik wajib diisi",
-		})
-		return
+	if all != "1" {
+		if mekanik == "" {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"status":  "error",
+				"message": "Parameter mekanik wajib diisi",
+			})
+			return
+		}
+		// Opsi 1: jangan filter site pada modal 1 mekanik agar pekerjaan lintas site tetap tampil sesuai datarow
+		site = "ALL"
 	}
 
 	tglAwal, tglAkhir := defaultDateRange(c.Query("tglawal"), c.Query("tglakhir"))
@@ -73,4 +79,30 @@ func (h *PerformanceMekanikHandler) GetDetail(c *gin.Context) {
 		"status": "success",
 		"data":   data,
 	})
+}
+
+func (h *PerformanceMekanikHandler) ExportExcel(c *gin.Context) {
+	tglAwal, tglAkhir := defaultDateRange(c.Query("tglawal"), c.Query("tglakhir"))
+	area := c.Query("area")
+	if strings.TrimSpace(area) == "" {
+		area = c.Query("site")
+	}
+
+	xlsxBytes, filename, err := h.svc.ExportExcel(tglAwal, tglAkhir, area)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if strings.Contains(strings.ToLower(err.Error()), "tidak ada data") {
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsxBytes)
 }

@@ -270,11 +270,15 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		if perfMekanikHandler != nil {
 			api.GET("/csv/reports/performance-mekanik", perfMekanikHandler.GetSummary)
 			api.GET("/csv/reports/performance-mekanik/detail", perfMekanikHandler.GetDetail)
+			api.GET("/csv/reports/performance-mekanik/export", perfMekanikHandler.ExportExcel)
 		} else {
 			api.GET("/csv/reports/performance-mekanik", func(c *gin.Context) {
 				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
 			})
 			api.GET("/csv/reports/performance-mekanik/detail", func(c *gin.Context) {
+				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
+			})
+			api.GET("/csv/reports/performance-mekanik/export", func(c *gin.Context) {
 				c.JSON(500, gin.H{"status": "error", "message": "Database workshop (10.2.1.2) belum terhubung"})
 			})
 		}

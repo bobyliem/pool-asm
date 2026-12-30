@@ -246,16 +246,18 @@
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative">
             <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-[11px]"></i>
-            <input type="text" id="detailSearchInput" oninput="renderDetailTable()" placeholder="Cari Nopol / Nobak / SKU / Service..."
+            <input type="text" id="detailSearchInput" oninput="renderDetailTable()" placeholder="Cari Purpose / Nopol / Servis / Catatan..."
               class="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none w-64">
           </div>
           <select id="detailStatusFilter" onchange="renderDetailTable()"
             class="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer">
-            <option value="ALL">Semua Status Estimasi</option>
-            <option value="SesuaiEstimasi">SesuaiEstimasi</option>
-            <option value="LewatEstimasi">LewatEstimasi</option>
-            <option value="BelumEstimasi">BelumEstimasi</option>
-            <option value="BelumSelesai">BelumSelesai</option>
+            <option value="ALL">Semua Status</option>
+            <option value="7.Selesai✓">7.Selesai✓</option>
+            <option value="6.Selesai⏳!">6.Selesai⏳!</option>
+            <option value="5.Kerja✓">5.Kerja✓</option>
+            <option value="4.Kerja⏳!">4.Kerja⏳!</option>
+            <option value="3.BlmMulai📋">3.BlmMulai📋</option>
+            <option value="2.BlmMulai⏳!">2.BlmMulai⏳!</option>
           </select>
         </div>
         <span id="detailCountBadge" class="text-slate-500 font-semibold">0 Pekerjaan</span>
@@ -264,19 +266,17 @@
       <!-- Modal Table Body -->
       <div class="flex-1 overflow-auto">
         <table class="w-full text-[11.5px] text-left border-collapse">
-          <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold text-[10.5px] sticky top-0 z-10 uppercase tracking-tight">
+          <thead class="bg-[#3C5F90] text-white font-bold text-[10.5px] sticky top-0 z-10 uppercase tracking-tight">
             <tr>
-              <th class="py-2 px-2.5 w-10 text-center whitespace-nowrap">No</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">No. SPK</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">Nopol</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">Nobak</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">SKU</th>
-              <th class="py-2 px-2.5 whitespace-nowrap">Pekerjaan / Service</th>
-              <th class="py-2 px-2.5 whitespace-nowrap text-blue-700">Mulai</th>
-              <th class="py-2 px-2.5 whitespace-nowrap text-emerald-700">Selesai</th>
-              <th class="py-2 px-2.5 text-right whitespace-nowrap">Estimasi (Mnt)</th>
-              <th class="py-2 px-2.5 text-right whitespace-nowrap">Durasi Kerja (Mnt)</th>
-              <th class="py-2 px-2.5 text-center whitespace-nowrap">Status Estimasi</th>
+              <th class="py-2.5 px-2.5 w-10 text-center whitespace-nowrap">No</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Purpose</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Nopol</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Mulai</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Tenggat Waktu</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Selesai</th>
+              <th class="py-2.5 px-2.5 text-center whitespace-nowrap">Status</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Servis</th>
+              <th class="py-2.5 px-2.5 whitespace-nowrap">Catatan</th>
             </tr>
           </thead>
           <tbody id="detailTableBody" class="divide-y divide-slate-200/70"></tbody>
@@ -530,7 +530,7 @@
       const tbody = document.getElementById('detailTableBody');
       tbody.innerHTML = `
         <tr>
-          <td colspan="11" class="py-10 text-center text-slate-400">
+          <td colspan="9" class="py-10 text-center text-slate-400">
             <i class="fa-solid fa-spinner fa-spin text-lg text-blue-600 mb-2 block"></i>
             Memuat rincian pekerjaan mekanik...
           </td>
@@ -547,28 +547,39 @@
           updateModalMiniStats(detailItems);
           renderDetailTable();
         } else {
-          tbody.innerHTML = `<tr><td colspan="11" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat detail.')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-rose-500 font-semibold">${escapeHtml(json.message || 'Gagal memuat detail.')}</td></tr>`;
         }
       } catch (err) {
         console.error('Error fetching detail:', err);
-        tbody.innerHTML = `<tr><td colspan="11" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat mengambil detail.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-rose-500 font-semibold">Terjadi kesalahan saat mengambil detail.</td></tr>`;
       }
     }
 
     function updateModalMiniStats(items) {
-      let cSesuai = 0, cLewat = 0, cBelum = 0, cBelumSelesai = 0;
+      const counts = {
+        '2.BlmMulai⏳!': 0,
+        '3.BlmMulai📋': 0,
+        '4.Kerja⏳!': 0,
+        '5.Kerja✓': 0,
+        '6.Selesai⏳!': 0,
+        '7.Selesai✓': 0
+      };
       items.forEach(it => {
-        if (it.status_estimasi === 'SesuaiEstimasi') cSesuai++;
-        else if (it.status_estimasi === 'LewatEstimasi') cLewat++;
-        else if (it.status_estimasi === 'BelumSelesai') cBelumSelesai++;
-        else cBelum++;
+        const st = it.note_mekanik || it.status_estimasi || '';
+        if (Object.prototype.hasOwnProperty.call(counts, st)) counts[st]++;
       });
+      const selesaiTotal = counts['6.Selesai⏳!'] + counts['7.Selesai✓'];
+      const pctTepat = selesaiTotal > 0 ? ((counts['7.Selesai✓'] * 100) / selesaiTotal).toFixed(1) + '%' : '0.0%';
+
       document.getElementById('modalMiniStats').innerHTML = `
         <span class="bg-slate-800 text-slate-200 px-2 py-0.5 rounded font-semibold">Total: ${items.length}</span>
-        <span class="bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded font-semibold">SesuaiEstimasi: ${cSesuai}</span>
-        <span class="bg-rose-500/20 text-rose-200 border border-rose-400/30 px-2 py-0.5 rounded font-semibold">LewatEstimasi: ${cLewat}</span>
-        <span class="bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded font-semibold">BelumEstimasi: ${cBelum}</span>
-        <span class="bg-sky-500/20 text-sky-200 border border-sky-400/30 px-2 py-0.5 rounded font-semibold">BelumSelesai: ${cBelumSelesai}</span>
+        <span class="bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded font-semibold">7.Selesai✓: ${counts['7.Selesai✓']}</span>
+        <span class="bg-rose-500/20 text-rose-200 border border-rose-400/30 px-2 py-0.5 rounded font-semibold">6.Selesai⏳!: ${counts['6.Selesai⏳!']}</span>
+        <span class="bg-blue-500/20 text-blue-200 border border-blue-400/30 px-2 py-0.5 rounded font-semibold">5.Kerja✓: ${counts['5.Kerja✓']}</span>
+        <span class="bg-amber-500/20 text-amber-200 border border-amber-400/30 px-2 py-0.5 rounded font-semibold">4.Kerja⏳!: ${counts['4.Kerja⏳!']}</span>
+        <span class="bg-slate-600/60 text-slate-200 border border-slate-500/40 px-2 py-0.5 rounded font-semibold">3.BlmMulai📋: ${counts['3.BlmMulai📋']}</span>
+        <span class="bg-orange-500/20 text-orange-200 border border-orange-400/30 px-2 py-0.5 rounded font-semibold">2.BlmMulai⏳!: ${counts['2.BlmMulai⏳!']}</span>
+        <span class="bg-indigo-500/30 text-indigo-100 border border-indigo-400/40 px-2 py-0.5 rounded font-bold">% Tepat Waktu: ${pctTepat}</span>
       `;
     }
 
@@ -577,9 +588,10 @@
       const st = document.getElementById('detailStatusFilter').value || 'ALL';
 
       detailFilteredItems = detailItems.filter(it => {
-        if (st !== 'ALL' && it.status_estimasi !== st) return false;
+        const statusVal = it.note_mekanik || it.status_estimasi || '';
+        if (st !== 'ALL' && statusVal !== st) return false;
         if (kw) {
-          const hay = `${it.spk} ${it.nopol} ${it.nobak} ${it.sku} ${it.prd}`.toLowerCase();
+          const hay = `${it.purpose || ''} ${it.nopol || ''} ${it.prd || ''} ${it.notes || ''} ${statusVal}`.toLowerCase();
           if (!hay.includes(kw)) return false;
         }
         return true;
@@ -589,41 +601,40 @@
       const tbody = document.getElementById('detailTableBody');
 
       if (detailFilteredItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="py-10 text-center text-slate-400">Tidak ada rincian pekerjaan untuk filter ini.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = detailFilteredItems.map((it, i) => {
-        let badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">BelumEstimasi</span>';
-        if (it.status_estimasi === 'SesuaiEstimasi') {
-          badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">SesuaiEstimasi</span>';
-        } else if (it.status_estimasi === 'LewatEstimasi') {
-          badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">LewatEstimasi</span>';
-        } else if (it.status_estimasi === 'BelumSelesai') {
-          badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">BelumSelesai</span>';
-        }
+      const statusBadgeMap = {
+        '7.Selesai✓': 'bg-[#DCFCE7] text-[#166534] border-emerald-200',
+        '6.Selesai⏳!': 'bg-[#FEE2E2] text-[#991B1B] border-rose-200',
+        '5.Kerja✓': 'bg-[#DBEAFE] text-[#1E40AF] border-blue-200',
+        '4.Kerja⏳!': 'bg-[#FEF3C7] text-[#92400E] border-amber-200',
+        '3.BlmMulai📋': 'bg-[#F1F5F9] text-[#334155] border-slate-200',
+        '2.BlmMulai⏳!': 'bg-[#FFEDD5] text-[#9A3412] border-orange-200'
+      };
 
-        const estText = it.estimasi !== null && it.estimasi !== undefined ? formatInt(it.estimasi) : '-';
-        const durText = it.durasi_krj !== null && it.durasi_krj !== undefined ? formatInt(it.durasi_krj) : '-';
+      tbody.innerHTML = detailFilteredItems.map((it, i) => {
+        const statusVal = it.note_mekanik || it.status_estimasi || '-';
+        const badgeCls = statusBadgeMap[statusVal] || 'bg-slate-100 text-slate-700 border-slate-200';
+        const badge = `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${badgeCls}">${escapeHtml(statusVal)}</span>`;
 
         const spkDetailUrl = `/prj-csv/spk-detail?nopol=${encodeURIComponent(it.nopol || '')}&tglawal=${encodeURIComponent(activeDetailMeta.tglAwal || '')}&tglakhir=${encodeURIComponent(activeDetailMeta.tglAkhir || '')}`;
-        const spkCellHtml = it.spk && it.spk !== '-' && it.nopol && it.nopol !== '-'
-          ? `<a href="${escapeHtml(spkDetailUrl)}" target="_blank" onclick="event.preventDefault(); openSpkDetailWindow(this.href);" class="text-blue-600 hover:text-blue-800 hover:underline font-semibold inline-flex items-center gap-1" title="Buka Detail SPK ${escapeHtml(it.nopol)}">${escapeHtml(it.spk)}<i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-75"></i></a>`
-          : `<span class="text-slate-600">${escapeHtml(it.spk || '-')}</span>`;
+        const nopolCellHtml = it.nopol && it.nopol !== '-'
+          ? `<a href="${escapeHtml(spkDetailUrl)}" target="_blank" onclick="event.preventDefault(); openSpkDetailWindow(this.href);" class="text-blue-700 hover:text-blue-900 hover:underline font-bold inline-flex items-center gap-1" title="Buka Detail SPK ${escapeHtml(it.nopol)}">${escapeHtml(it.nopol)}<i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-70"></i></a>`
+          : `<span class="text-slate-600">${escapeHtml(it.nopol || '-')}</span>`;
 
         return `
-          <tr class="hover:bg-slate-50 transition">
+          <tr class="hover:bg-slate-50 transition ${i % 2 === 1 ? 'bg-slate-50/50' : ''}">
             <td class="py-1.5 px-2.5 text-center text-slate-400 font-mono">${i + 1}</td>
-            <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">${spkCellHtml}</td>
-            <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(it.nopol)}</td>
-            <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.nobak)}</td>
-            <td class="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(it.sku)}</td>
-            <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(it.prd)}</td>
-            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-blue-800 whitespace-nowrap">${escapeHtml(it.mulai)}</td>
-            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-emerald-700 whitespace-nowrap">${escapeHtml(it.selesai)}</td>
-            <td class="py-1.5 px-2.5 text-right font-mono text-slate-700 whitespace-nowrap">${estText}</td>
-            <td class="py-1.5 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">${durText}</td>
+            <td class="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">${escapeHtml(it.purpose || '-')}</td>
+            <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">${nopolCellHtml}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-700 whitespace-nowrap">${escapeHtml(it.mulai || '-')}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-700 whitespace-nowrap">${escapeHtml(it.tenggat_wkt || '-')}</td>
+            <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-700 whitespace-nowrap">${escapeHtml(it.selesai || '-')}</td>
             <td class="py-1.5 px-2.5 text-center whitespace-nowrap">${badge}</td>
+            <td class="py-1.5 px-2.5 font-medium text-slate-800 min-w-[200px]">${escapeHtml(it.prd || '-')}</td>
+            <td class="py-1.5 px-2.5 text-slate-600 min-w-[180px]">${escapeHtml(it.notes || '')}</td>
           </tr>
         `;
       }).join('');
@@ -915,86 +926,49 @@
     });
 
     async function exportSummaryExcel() {
-      if (!filteredRows || filteredRows.length === 0) {
-        alert('Tidak ada data untuk diexport.');
-        return;
-      }
-
       const btn = document.getElementById('btnExportSummaryExcel');
       const originalHtml = btn ? btn.innerHTML : '';
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengambil Detail...';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Membuat Excel...';
       }
 
       try {
         const { tglAwal, tglAkhir } = getActiveDateRange();
         const area = document.getElementById('filterArea').value || 'ALL';
-        const url = `/api/v1/csv/reports/performance-mekanik/detail?all=1&site=${encodeURIComponent(area)}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`;
+        const url = `/api/v1/csv/reports/performance-mekanik/export?area=${encodeURIComponent(area)}&tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`;
         const res = await fetch(url);
-        const json = await res.json();
 
-        if (json.status !== 'success' || !Array.isArray(json.data)) {
-          alert(json.message || 'Gagal mengambil data detail untuk export.');
+        if (!res.ok) {
+          let errMsg = 'Gagal mengexport laporan Excel.';
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.message) errMsg = errJson.message;
+          } catch (_) {}
+          alert(errMsg);
           return;
         }
 
-        // Cocokkan dengan baris yang tampil pada tabel utama (filter area & pencarian mekanik)
-        const allowedKeys = new Set(filteredRows.map(r => `${r.site}||${r.mekanik}`));
-        const detailRows = json.data
-          .filter(it => allowedKeys.has(`${it.site}||${it.mekanik}`))
-          .map((it, i) => ({
-            'No': i + 1,
-            'Site': it.site,
-            'Mekanik': it.mekanik,
-            'No. SPK': it.spk,
-            'Nopol': it.nopol,
-            'Nobak': it.nobak,
-            'SKU': it.sku,
-            'Service / Pekerjaan': it.prd,
-            'Mulai': it.mulai,
-            'Selesai': it.selesai,
-            'Estimasi (Menit)': it.estimasi ?? '',
-            'Durasi Kerja (Menit)': it.durasi_krj ?? '',
-            'Status Estimasi': it.status_estimasi
-          }));
-
-        if (detailRows.length === 0) {
-          alert('Tidak ada data detail untuk diexport.');
-          return;
-        }
-
-        const wb = XLSX.utils.book_new();
-        const wsDetail = XLSX.utils.json_to_sheet(detailRows);
-        XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail_Pekerjaan');
-
-        const summaryRows = filteredRows.map((r, i) => {
-          const tot = Number(r.total_pekerjaan || 0);
-          const pct = (v) => tot > 0 ? Number(((Number(v || 0) * 100) / tot).toFixed(2)) : 0;
-          return {
-            'No': i + 1,
-            'Site': r.site,
-            'Leader': r.leader || '',
-            'Divisi': r.divisi || '',
-            'Mekanik': r.mekanik,
-            'Total Pekerjaan': r.total_pekerjaan,
-            'Sesuai': r.sesuai,
-            '% Sesuai': pct(r.sesuai),
-            'Lewat': r.lewat,
-            '% Lewat': pct(r.lewat),
-            'Belum': r.belum,
-            '% Belum': pct(r.belum),
-            '% Selesai': r.persen_selesai
-          };
-        });
-        const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-        XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
-
+        const blob = await res.blob();
         const areaSuffix = area && area !== 'ALL' ? `_${area.replace(/[^a-zA-Z0-9_-]/g, '_')}` : '';
-        XLSX.writeFile(wb, `Performance_Mekanik_Detail${areaSuffix}_${tglAwal}_sd_${tglAkhir}.xlsx`);
+        let filename = `Performance_Mekanik${areaSuffix}_${tglAwal}_sd_${tglAkhir}.xlsx`;
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        if (match && match[1]) {
+          filename = match[1];
+        }
+
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(objectUrl);
       } catch (err) {
-        console.error('Error exporting detail excel:', err);
-        alert('Terjadi kesalahan saat mengexport data detail.');
+        console.error('Error exporting excel:', err);
+        alert('Terjadi kesalahan saat mengexport file Excel.');
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -1012,16 +986,14 @@
         'No': i + 1,
         'Site': it.site,
         'Mekanik': it.mekanik,
-        'No. SPK': it.spk,
-        'Nopol': it.nopol,
-        'Nobak': it.nobak,
-        'SKU': it.sku,
-        'Service / Pekerjaan': it.prd,
-        'Mulai': it.mulai,
-        'Selesai': it.selesai,
-        'Estimasi (Menit)': it.estimasi ?? '',
-        'Durasi Kerja (Menit)': it.durasi_krj ?? '',
-        'Status Estimasi': it.status_estimasi
+        'Purpose': it.purpose || '',
+        'Nopol': it.nopol || '',
+        'Mulai': it.mulai || '',
+        'Tenggat Waktu': it.tenggat_wkt || '',
+        'Selesai': it.selesai || '',
+        'Status': it.note_mekanik || it.status_estimasi || '',
+        'Servis': it.prd || '',
+        'Catatan': it.notes || ''
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();

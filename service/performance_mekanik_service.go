@@ -8,6 +8,7 @@ import (
 type PerformanceMekanikService interface {
 	GetSummary(tglAwal, tglAkhir, area string) ([]models.PerformanceMekanikRow, error)
 	GetDetail(site, mekanik, tglAwal, tglAkhir string) ([]models.PerformanceMekanikDetailItem, error)
+	ExportExcel(tglAwal, tglAkhir, area string) ([]byte, string, error)
 }
 
 type performanceMekanikService struct {
@@ -24,4 +25,12 @@ func (s *performanceMekanikService) GetSummary(tglAwal, tglAkhir, area string) (
 
 func (s *performanceMekanikService) GetDetail(site, mekanik, tglAwal, tglAkhir string) ([]models.PerformanceMekanikDetailItem, error) {
 	return s.repo.GetDetail(site, mekanik, tglAwal, tglAkhir)
+}
+
+func (s *performanceMekanikService) ExportExcel(tglAwal, tglAkhir, area string) ([]byte, string, error) {
+	rows, err := s.repo.GetExportRows(tglAwal, tglAkhir, area)
+	if err != nil {
+		return nil, "", err
+	}
+	return buildPerformanceMekanikExcel(rows, tglAwal, tglAkhir, area)
 }

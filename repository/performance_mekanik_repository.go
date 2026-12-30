@@ -13,6 +13,7 @@ import (
 type PerformanceMekanikRepository interface {
 	GetSummary(tglAwal, tglAkhir, area string) ([]models.PerformanceMekanikRow, error)
 	GetDetail(site, mekanik, tglAwal, tglAkhir string) ([]models.PerformanceMekanikDetailItem, error)
+	GetExportRows(tglAwal, tglAkhir, area string) ([]models.PerformanceMekanikExportRow, error)
 }
 
 type performanceMekanikRepository struct {
@@ -163,66 +164,181 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 
 	var items []models.PerformanceMekanikDetailItem
 	query := `
-		SELECT site, mekanik, spk, nopol, nobak, sku
+		SELECT dt.site, dt.mekanik, dt.spk, dt.purpose, dt.nopol, dt.nobak, dt.sku
+			, dt.servis AS prd
+			, dt.notes
+			, IFNULL(DATE_FORMAT(dt.mulai, '%d-%b-%y %H:%i'), '-') AS mulai
+			, IFNULL(DATE_FORMAT(dt.deadline, '%d-%b-%y %H:%i'), '-') AS tenggatWkt
+			, IFNULL(DATE_FORMAT(dt.selesai, '%d-%b-%y %H:%i'), '-') AS selesai
+			, dt.estWkt AS estimasi
 			, CASE
-				WHEN sku = 'OTHER0017' AND LENGTH(TRIM(IFNULL(notes, ''))) > 0 THEN notes
-				ELSE prd
-			END AS prd
-			, IFNULL(DATE_FORMAT(mulai, '%d-%b-%Y %H:%i'), '-') AS mulai
-			, IFNULL(DATE_FORMAT(selesai, '%d-%b-%Y %H:%i'), '-') AS selesai
-			, estimasi
-			, CASE
-				WHEN selesai IS NULL THEN NULL
-				WHEN krj-off < 0 THEN estimasi
-				ELSE krj-off
+				WHEN dt.selesai IS NULL THEN NULL
+				ELSE TIMESTAMPDIFF(MINUTE, dt.mulai, dt.selesai)
 			END AS durasiKrj
-			, CASE
-				WHEN estimasi IS NULL THEN 'BelumEstimasi'
-				WHEN krj-off < 0 THEN 'SesuaiEstimasi'
-				WHEN estimasi >= (krj-off) THEN 'SesuaiEstimasi'
-				WHEN estimasi < (krj-off) THEN 'LewatEstimasi'
-				ELSE 'BelumSelesai'
-			END AS status_estimasi
+			, IFNULL(dt.noteMekanik, '-') AS noteMekanik
+			, IFNULL(dt.noteMekanik, '-') AS status_estimasi
 		FROM (
 			SELECT IFNULL(st.name, '-') AS site
 				, IFNULL(u.name, '-') AS mekanik
+				, IFNULL(so.number, '-') AS spk
+				, IFNULL(so.category_value, '-') AS purpose
 				, IFNULL(v.plate_number, '-') AS nopol
 				, IFNULL(v.body_number, '-') AS nobak
 				, IFNULL(s.code, '-') AS sku
-				, IFNULL(s.name, '-') AS prd
+				, IFNULL(s.name, '-') AS servis
+				, IFNULL(sod.notes, '') AS notes
 				, sod.startedAt AS mulai
+				, sod.estimated_time AS estWkt
+				, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
 				, sod.finishedAt AS selesai
-				, sod.estimated_time AS estimasi
-				, TIMESTAMPDIFF(MINUTE, sod.startedAt, sod.finishedAt) AS krj
 				, CASE
-					WHEN DAY(sod.startedAt) <> DAY(sod.finishedAt) AND HOUR(sod.finishedAt) >= 13 THEN TIMESTAMPDIFF(DAY, sod.startedAt, sod.finishedAt)*15*60
-					WHEN DAY(sod.startedAt) <> DAY(sod.finishedAt) AND HOUR(sod.finishedAt) >= 7 THEN TIMESTAMPDIFF(DAY, sod.startedAt, sod.finishedAt)*14*60
-					WHEN DAY(sod.startedAt) = DAY(sod.finishedAt) AND HOUR(sod.startedAt) <= 12 AND HOUR(sod.finishedAt) >= 13 THEN 60
-					ELSE 0
-				END AS off
-				, sod.notes
-				, IFNULL(so.number, '-') AS spk
-			FROM workshop.service_orders so
-			LEFT JOIN workshop.service_order_details sod ON so.id = sod.serviceOrderId
-			LEFT JOIN workshop.services s ON sod.serviceId = s.id
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai✓'
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai⏳!'
+					WHEN u.name IS NULL THEN '1.BelumSet'
+					WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.Kerja✓'
+					WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.Kerja⏳!'
+					WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.BlmMulai📋'
+					WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.BlmMulai⏳!'
+				END AS noteMekanik
+				, CASE WHEN so.category_value = 'Storing' THEN 1 ELSE 0 END AS urut
+			FROM workshop.service_order_details sod
+			LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
+			LEFT JOIN workshop.sites st ON so.siteId = st.id
 			LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
 			LEFT JOIN workshop.users u ON sod.mechanicId = u.id
-			LEFT JOIN workshop.sites st ON so.siteId = st.id
+			LEFT JOIN workshop.services s ON sod.serviceId = s.id
 			WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
-				AND (
-					DATE(sod.startedAt) BETWEEN ? AND ?
-					OR (DATE(sod.finishedAt) IS NULL AND DATE(sod.startedAt) <= ?)
-					OR DATE(sod.finishedAt) BETWEEN ? AND ?
-				)
+				AND (DATE(sod.startedAt) BETWEEN ? AND ? OR sod.finishedAt IS NULL)
 		) AS dt
 		WHERE 1
-			AND (? = '' OR ? = 'ALL' OR site = ?)
-			AND (? = '' OR ? = 'ALL' OR mekanik = ?)
-		ORDER BY site, mekanik, dt.mulai DESC
+			AND (? = '' OR ? = 'ALL' OR dt.site = ?)
+			AND (? = '' OR ? = 'ALL' OR dt.mekanik = ?)
+			AND IFNULL(dt.noteMekanik, '') <> '1.BelumSet'
+		ORDER BY dt.mulai DESC
 	`
 
-	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir, site, site, site, mekanik, mekanik, mekanik).Scan(&items).Error; err != nil {
+	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, site, site, site, mekanik, mekanik, mekanik).Scan(&items).Error; err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+func (r *performanceMekanikRepository) GetExportRows(tglAwal, tglAkhir, area string) ([]models.PerformanceMekanikExportRow, error) {
+	if r.dbHo == nil {
+		return nil, fmt.Errorf("database workshop (DB_HO) tidak terhubung")
+	}
+	if r.db == nil {
+		return nil, fmt.Errorf("database lokal (DB_CSV) tidak terhubung")
+	}
+
+	type masterMekanikMeta struct {
+		Nama       string `gorm:"column:nama"`
+		JnsBengkel string `gorm:"column:jnsbengkel"`
+		Leader     string `gorm:"column:leader"`
+	}
+	var masters []masterMekanikMeta
+	if err := r.db.Raw(`SELECT nama, jnsbengkel, leader FROM mekanik`).Scan(&masters).Error; err != nil {
+		return nil, err
+	}
+
+	metaByName := make(map[string]masterMekanikMeta, len(masters))
+	for _, m := range masters {
+		key := strings.ToLower(strings.TrimSpace(m.Nama))
+		if key != "" {
+			metaByName[key] = m
+		}
+	}
+
+	trimmedArea := strings.TrimSpace(area)
+	if trimmedArea == "" {
+		trimmedArea = "ALL"
+	}
+
+	query := `
+		SELECT dt.site, dt.mekanik, dt.purpose, dt.nopol, dt.noteMekanik
+			, IFNULL(DATE_FORMAT(dt.mulai, '%d-%b-%y %H:%i'), '') AS mulai
+			, IFNULL(DATE_FORMAT(dt.mulai, '%Y-%m-%d %H:%i:%s'), '') AS mulaiRaw
+			, IFNULL(DATE_FORMAT(dt.deadline, '%d-%b-%y %H:%i'), '') AS tenggatWkt
+			, IFNULL(DATE_FORMAT(dt.selesai, '%d-%b-%y %H:%i'), '') AS selesai
+			, dt.servis, dt.notes, dt.urut
+		FROM (
+			SELECT s.name AS site, so.number AS spk
+				, IFNULL(so.category_value, '') AS purpose
+				, IFNULL(v.plate_number, '') AS nopol
+				, so.releasedAt AS bukaSpk, so.completedAt AS closeSpk
+				, IFNULL(u.name, '') AS mekanik
+				, sod.startedAt AS mulai
+				, sod.estimated_time AS estWkt
+				, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
+				, sod.finishedAt AS selesai
+				, CASE
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai✓'
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai⏳!'
+					WHEN u.name IS NULL THEN '1.BelumSet'
+					WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.Kerja✓'
+					WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.Kerja⏳!'
+					WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.BlmMulai📋'
+					WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.BlmMulai⏳!'
+				END AS noteMekanik
+				, IFNULL(ss.name, '') AS servis
+				, IFNULL(sod.notes, '') AS notes
+				, CASE WHEN so.category_value = 'Storing' THEN 1 ELSE 0 END AS urut
+			FROM workshop.service_order_details sod
+			LEFT JOIN workshop.service_orders so ON sod.serviceOrderId = so.id
+			LEFT JOIN workshop.sites s ON so.siteId = s.id
+			LEFT JOIN workshop.vehicles v ON so.vehicleId = v.id
+			LEFT JOIN workshop.users u ON sod.mechanicId = u.id
+			LEFT JOIN workshop.services ss ON sod.serviceId = ss.id
+			WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
+				AND (DATE(sod.startedAt) BETWEEN ? AND ? OR sod.finishedAt IS NULL)
+			ORDER BY s.id, noteMekanik
+		) AS dt
+		WHERE 1
+			AND (? = 'ALL' OR dt.site = ?)
+			AND IFNULL(dt.noteMekanik, '') <> '1.BelumSet'
+		-- GROUP BY dt.site, dt.mekanik, purpose, nopol, noteMekanik
+	`
+
+	var rawRows []models.PerformanceMekanikExportRow
+	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, trimmedArea, trimmedArea).Scan(&rawRows).Error; err != nil {
+		return nil, err
+	}
+
+	rows := make([]models.PerformanceMekanikExportRow, 0, len(rawRows))
+	for _, row := range rawRows {
+		if row.NoteMekanik == "1.BelumSet" {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(row.Mekanik))
+		if m, ok := metaByName[key]; ok {
+			row.JnsBengkel = strings.TrimSpace(m.JnsBengkel)
+			row.Leader = strings.TrimSpace(m.Leader)
+		}
+		if row.Leader == "" {
+			row.Leader = "Tanpa Leader"
+		}
+		rows = append(rows, row)
+	}
+
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if si, sj := strings.ToLower(a.Site), strings.ToLower(b.Site); si != sj {
+			return si < sj
+		}
+		if ji, jj := strings.ToLower(a.JnsBengkel), strings.ToLower(b.JnsBengkel); ji != jj {
+			return ji < jj
+		}
+		if li, lj := strings.ToLower(a.Leader), strings.ToLower(b.Leader); li != lj {
+			return li < lj
+		}
+		if a.Urut != b.Urut {
+			return a.Urut < b.Urut
+		}
+		if mi, mj := strings.ToLower(a.Mekanik), strings.ToLower(b.Mekanik); mi != mj {
+			return mi < mj
+		}
+		return a.MulaiRaw < b.MulaiRaw
+	})
+
+	return rows, nil
 }
