@@ -9,6 +9,7 @@ import (
 
 type DataStoringRepository interface {
 	GetData(tglAwal, tglAkhir string) ([]models.DataStoringItem, error)
+	UpdateMekanik(id int, mekanik string, mulai, selesai *string, updatedBy string) error
 }
 
 type dataStoringRepository struct {
@@ -41,8 +42,14 @@ func (r *dataStoringRepository) GetData(tglAwal, tglAkhir string) ([]models.Data
 			COALESCE(sa.kendala, '') AS kendala,
 			COALESCE(sa.kebutuhan, '') AS kebutuhan,
 			'' AS tipe_unit,
+			COALESCE(sa.unit, '') AS unit,
 			COALESCE(sa.planner, '') AS planner,
-			COALESCE(sa.wa_sender, '') AS wa_sender
+			COALESCE(sa.wa_sender, '') AS wa_sender,
+			COALESCE(sa.mekanik, '') AS mekanik,
+			COALESCE(DATE_FORMAT(sa.mulai, '%Y-%m-%d %H:%i'), '') AS mulai,
+			COALESCE(DATE_FORMAT(sa.selesai, '%Y-%m-%d %H:%i'), '') AS selesai,
+			COALESCE(sa.updatedby, '') AS updatedby,
+			COALESCE(DATE_FORMAT(sa.updated, '%Y-%m-%d %H:%i:%s'), '') AS updated
 		FROM storing_autowa sa
 		WHERE sa.tgl BETWEEN ? AND ?
 		ORDER BY sa.tgl DESC, sa.id DESC
@@ -132,4 +139,25 @@ func (r *dataStoringRepository) GetData(tglAwal, tglAkhir string) ([]models.Data
 	}
 
 	return items, nil
+}
+
+func (r *dataStoringRepository) UpdateMekanik(id int, mekanik string, mulai, selesai *string, updatedBy string) error {
+	res := r.dbCsv.Exec(`
+		UPDATE storing_autowa
+		SET mekanik = ?, mulai = ?, selesai = ?, updatedby = ?, updated = NOW()
+		WHERE id = ?
+	`, mekanik, mulai, selesai, updatedBy, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		var cnt int64
+		if err := r.dbCsv.Raw(`SELECT COUNT(*) FROM storing_autowa WHERE id = ?`, id).Scan(&cnt).Error; err != nil {
+			return err
+		}
+		if cnt == 0 {
+			return gorm.ErrRecordNotFound
+		}
+	}
+	return nil
 }

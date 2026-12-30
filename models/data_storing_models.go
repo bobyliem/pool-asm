@@ -15,6 +15,19 @@ type DataStoringItem struct {
 	Kendala   string `gorm:"column:kendala" json:"kendala"`
 	Kebutuhan string `gorm:"column:kebutuhan" json:"kebutuhan"`
 	TipeUnit  string `gorm:"column:tipe_unit" json:"tipe_unit"`
+	Unit      string `gorm:"column:unit" json:"unit"`
 	Planner   string `gorm:"column:planner" json:"planner"`
 	WaSender  string `gorm:"column:wa_sender" json:"wa_sender"`
+	Mekanik   string `gorm:"column:mekanik" json:"mekanik"`
+	Mulai     string `gorm:"column:mulai" json:"mulai"`
+	Selesai   string `gorm:"column:selesai" json:"selesai"`
+	UpdatedBy string `gorm:"column:updatedby" json:"updatedby"`
+	Updated   string `gorm:"column:updated" json:"updated"`
+}
+
+// UpdateDataStoringMekanikRequest adalah payload untuk update data mekanik, waktu mulai, dan waktu selesai pada storing_autowa.
+type UpdateDataStoringMekanikRequest struct {
+	Mekanik string `json:"mekanik"`
+	Mulai   string `json:"mulai"`
+	Selesai string `json:"selesai"`
 }

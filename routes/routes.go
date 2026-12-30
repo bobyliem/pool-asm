@@ -378,6 +378,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 				storingGroup.Use(authHandler.RequireAuth())
 			}
 			storingGroup.GET("/data", dataStoringHandler.GetData)
+			storingGroup.PUT("/data/:id/mekanik", dataStoringHandler.UpdateMekanik)
 		}
 
 		// Auth & Administrator Endpoints

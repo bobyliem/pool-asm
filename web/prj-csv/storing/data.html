@@ -148,12 +148,15 @@
                 <th class="py-2 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">Muatan</th>
                 <th class="py-2 px-2.5 border-r border-slate-200 min-w-[180px]">Kendala</th>
                 <th class="py-2 px-2.5 border-r border-slate-200 min-w-[150px]">Kebutuhan</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Mekanik</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Mulai</th>
+                <th class="py-2 px-2.5 border-r border-slate-200 whitespace-nowrap">Selesai</th>
                 <th class="py-2 px-2.5 whitespace-nowrap">WA Sender</th>
               </tr>
             </thead>
             <tbody id="tableBody" class="divide-y divide-slate-200">
               <tr>
-                <td colspan="15" class="py-12 text-center text-slate-400">Memuat data storing...</td>
+                <td colspan="18" class="py-12 text-center text-slate-400">Memuat data storing...</td>
               </tr>
             </tbody>
           </table>
@@ -161,6 +164,131 @@
       </div>
 
     </main>
+  </div>
+
+  <!-- Modal Update Mekanik Storing -->
+  <div id="mekanikModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-3" onclick="onModalBackdropClick(event)">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden" onclick="event.stopPropagation()">
+      <!-- Modal Header -->
+      <div class="px-4 py-3 bg-slate-800 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-wrench text-amber-400 text-sm"></i>
+          <h3 class="text-sm font-bold tracking-wide">Update Mekanik Storing</h3>
+        </div>
+        <button type="button" onclick="closeMekanikModal()" class="text-slate-300 hover:text-white transition cursor-pointer p-1" aria-label="Tutup modal">
+          <i class="fa-solid fa-xmark text-base"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <form id="mekanikForm" onsubmit="saveMekanik(event)" class="p-4 space-y-3">
+        <input type="hidden" id="modalRowId" value="" />
+
+        <div class="overflow-hidden border border-slate-400 rounded-md">
+          <table class="w-full text-xs border-collapse">
+            <tbody>
+              <tr class="border-b border-slate-300 bg-amber-50/60">
+                <td class="w-32 px-3 py-2 font-bold text-slate-800 border-r border-slate-300">Mekanik</td>
+                <td class="px-2 py-1.5">
+                  <input type="text" id="modalMekanikInput" maxlength="100"
+                    placeholder="Masukkan nama mekanik..."
+                    class="w-full px-2.5 py-1.5 text-xs italic font-medium text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                </td>
+              </tr>
+              <tr class="border-b border-slate-300 bg-amber-50/40">
+                <td class="px-3 py-2 font-bold text-slate-800 border-r border-slate-300">Tgl Mulai</td>
+                <td class="px-2 py-1.5">
+                  <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+                    <input type="date" id="modalMulaiDate"
+                      class="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                    <div class="flex items-center gap-1">
+                      <select id="modalMulaiHour" aria-label="Jam Mulai (00-23)"
+                        class="px-1.5 py-1.5 text-xs font-mono text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></select>
+                      <span class="text-xs font-bold text-slate-600">:</span>
+                      <select id="modalMulaiMin" aria-label="Menit Mulai (00-59)"
+                        class="px-1.5 py-1.5 text-xs font-mono text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></select>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="border-b border-slate-300 bg-amber-50/40">
+                <td class="px-3 py-2 font-bold text-slate-800 border-r border-slate-300">Tgl Akhir</td>
+                <td class="px-2 py-1.5">
+                  <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+                    <input type="date" id="modalSelesaiDate"
+                      class="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                    <div class="flex items-center gap-1">
+                      <select id="modalSelesaiHour" aria-label="Jam Akhir (00-23)"
+                        class="px-1.5 py-1.5 text-xs font-mono text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></select>
+                      <span class="text-xs font-bold text-slate-600">:</span>
+                      <select id="modalSelesaiMin" aria-label="Menit Akhir (00-59)"
+                        class="px-1.5 py-1.5 text-xs font-mono text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></select>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="border-b border-slate-300 bg-slate-100 h-2.5">
+                <td colspan="2"></td>
+              </tr>
+              <tr class="border-b border-slate-300">
+                <td class="px-3 py-1.5 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50">Tanggal</td>
+                <td id="modalTgl" class="px-3 py-1.5 text-slate-800">-</td>
+              </tr>
+              <tr class="border-b border-slate-300">
+                <td class="px-3 py-1.5 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50">Nama</td>
+                <td id="modalNama" class="px-3 py-1.5 text-slate-800">-</td>
+              </tr>
+              <tr class="border-b border-slate-300">
+                <td class="px-3 py-1.5 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50">NoPol</td>
+                <td id="modalNopol" class="px-3 py-1.5 font-semibold text-slate-900">-</td>
+              </tr>
+              <tr class="border-b border-slate-300">
+                <td class="px-3 py-1.5 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50">Odometer</td>
+                <td id="modalOdometer" class="px-3 py-1.5 font-mono text-slate-800">-</td>
+              </tr>
+              <tr class="border-b border-slate-300">
+                <td class="px-3 py-1.5 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50">Planner</td>
+                <td id="modalPlanner" class="px-3 py-1.5 text-slate-800">-</td>
+              </tr>
+              <tr class="border-b border-slate-300">
+                <td class="px-3 py-2 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50 align-top">Kendala</td>
+                <td id="modalKendala" class="px-3 py-2 text-slate-800 whitespace-pre-line min-h-[40px]">-</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50 align-top">Kebutuhan</td>
+                <td id="modalKebutuhan" class="px-3 py-2 text-slate-800 whitespace-pre-line min-h-[40px]">-</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="modalLastUpdateInfo" class="text-[11px] text-slate-500 hidden">
+          <i class="fa-regular fa-clock mr-1"></i>Terakhir diupdate: <span id="modalUpdatedText" class="font-semibold text-slate-700">-</span>
+          oleh <span id="modalUpdatedByText" class="font-semibold text-slate-700">-</span>
+        </div>
+
+        <div id="modalErrorMsg" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-3 py-2"></div>
+
+        <!-- Footer Buttons -->
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" onclick="closeMekanikModal()"
+            class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer transition">
+            Batal
+          </button>
+          <button type="submit" id="btnSaveMekanik"
+            class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition disabled:opacity-60">
+            <i id="btnSaveMekanikIcon" class="fa-solid fa-floppy-disk text-[11px]"></i>
+            <span>Simpan</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastNotif" class="fixed bottom-4 right-4 z-[60] hidden items-center gap-2 bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow-lg">
+    <i class="fa-solid fa-circle-check"></i>
+    <span id="toastText">Berhasil disimpan</span>
   </div>
 
   <script>
@@ -267,8 +395,8 @@
       if (!q) return allRows;
       return allRows.filter(r => {
         const haystack = [
-          r.nopol, r.nobak, r.tipe_unit, r.nama, r.hp, r.planner,
-          r.muatan, r.kendala, r.kebutuhan, r.lokasi, r.wa_sender
+          r.nopol, r.nobak, r.tipe_unit, r.unit, r.nama, r.hp, r.planner,
+          r.muatan, r.kendala, r.kebutuhan, r.lokasi, r.mekanik, r.wa_sender
         ].join(' ').toLowerCase();
         return haystack.includes(q);
       });
@@ -296,7 +424,7 @@
       document.getElementById('kpiMaps').textContent = countMaps;
 
       if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="15" class="py-12 text-center text-slate-400">Tidak ada data storing pada periode ini.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="18" class="py-12 text-center text-slate-400">Tidak ada data storing pada periode ini.</td></tr>`;
         return;
       }
 
@@ -313,14 +441,14 @@
 
         const mapsHref = safeMapsUrl(r.maps);
         const mapsCell = mapsHref
-          ? `<a href="${escHtml(mapsHref)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[10.5px] transition"><i class="fa-solid fa-map-location-dot text-[10px]"></i>Maps</a>`
+          ? `<a href="${escHtml(mapsHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[10.5px] transition"><i class="fa-solid fa-map-location-dot text-[10px]"></i>Maps</a>`
           : `<span class="text-slate-400">-</span>`;
 
         return `
-          <tr class="hover:bg-blue-50/40 transition">
+          <tr onclick="openMekanikModal(${Number(r.id)})" title="Klik untuk update mekanik &amp; waktu penanganan" class="hover:bg-blue-50/60 cursor-pointer transition">
             <td class="py-1.5 px-2 text-center text-slate-500 border-r border-slate-200 font-mono">${i + 1}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-medium text-slate-700">${escHtml(formatFilterDateDisplay(r.tgl))}</td>
-            <td class="py-1.5 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">${mapsCell}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 text-center whitespace-nowrap cursor-default" onclick="event.stopPropagation()">${mapsCell}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-700">${escHtml(r.lokasi || '-')}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-bold text-slate-900">${escHtml(r.nopol || '-')}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-slate-700">${escHtml(r.nobak || '-')}</td>
@@ -332,6 +460,9 @@
             <td class="py-1.5 px-2.5 border-r border-slate-200 text-center whitespace-nowrap">${muatanBadge}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-800">${escHtml(r.kendala || '-')}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-700">${escHtml(r.kebutuhan || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-semibold text-blue-800">${escHtml(r.mekanik || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-slate-700">${escHtml(r.mulai || '-')}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-slate-700">${escHtml(r.selesai || '-')}</td>
             <td class="py-1.5 px-2.5 whitespace-nowrap font-mono text-slate-600">${escHtml(r.wa_sender || '-')}</td>
           </tr>
         `;
@@ -347,7 +478,7 @@
       const icon = document.getElementById('refreshIcon');
       const tbody = document.getElementById('tableBody');
       if (icon) icon.classList.add('fa-spin');
-      tbody.innerHTML = `<tr><td colspan="15" class="py-12 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Memuat data storing...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="18" class="py-12 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Memuat data storing...</td></tr>`;
 
       try {
         const res = await fetch(`/api/v1/storing/data?tglawal=${encodeURIComponent(tglAwal)}&tglakhir=${encodeURIComponent(tglAkhir)}`);
@@ -361,7 +492,7 @@
         renderTable();
       } catch (err) {
         allRows = [];
-        tbody.innerHTML = `<tr><td colspan="15" class="py-12 text-center text-rose-600 font-semibold">${escHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="18" class="py-12 text-center text-rose-600 font-semibold">${escHtml(err.message)}</td></tr>`;
       } finally {
         if (icon) icon.classList.remove('fa-spin');
       }
@@ -386,6 +517,9 @@
         Muatan: r.muatan || '',
         Kendala: r.kendala || '',
         Kebutuhan: r.kebutuhan || '',
+        Mekanik: r.mekanik || '',
+        Mulai: r.mulai || '',
+        Selesai: r.selesai || '',
         Lokasi: r.lokasi || '',
         Maps: r.maps || '',
         'WA Sender': r.wa_sender || ''
@@ -398,7 +532,180 @@
       XLSX.writeFile(wb, `Data_Storing_${awal}_sd_${akhir}.xlsx`);
     }
 
+    function joinPipe(a, b) {
+      const sa = String(a || '').trim();
+      const sb = String(b || '').trim();
+      if (sa && sb) return `${sa} | ${sb}`;
+      return sa || sb || '-';
+    }
+
+    function initTimeSelects() {
+      const hoursHtml = Array.from({ length: 24 }, (_, i) => {
+        const v = String(i).padStart(2, '0');
+        return `<option value="${v}">${v}</option>`;
+      }).join('');
+      const minsHtml = Array.from({ length: 60 }, (_, i) => {
+        const v = String(i).padStart(2, '0');
+        return `<option value="${v}">${v}</option>`;
+      }).join('');
+
+      ['modalMulaiHour', 'modalSelesaiHour'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = hoursHtml;
+      });
+      ['modalMulaiMin', 'modalSelesaiMin'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = minsHtml;
+      });
+    }
+
+    function setSplitDateTime(prefix, dtStr) {
+      const dateEl = document.getElementById(`${prefix}Date`);
+      const hourEl = document.getElementById(`${prefix}Hour`);
+      const minEl = document.getElementById(`${prefix}Min`);
+      const s = String(dtStr || '').trim().replace('T', ' ');
+      if (!s) {
+        dateEl.value = '';
+        hourEl.value = '00';
+        minEl.value = '00';
+        return;
+      }
+      const parts = s.split(' ');
+      dateEl.value = (parts[0] || '').substring(0, 10);
+      const timePart = (parts[1] || '00:00').split(':');
+      const hh = String(parseInt(timePart[0] || '0', 10)).padStart(2, '0');
+      const mm = String(parseInt(timePart[1] || '0', 10)).padStart(2, '0');
+      hourEl.value = Number(hh) >= 0 && Number(hh) <= 23 ? hh : '00';
+      minEl.value = Number(mm) >= 0 && Number(mm) <= 59 ? mm : '00';
+    }
+
+    function getSplitDateTime(prefix) {
+      const d = (document.getElementById(`${prefix}Date`).value || '').trim();
+      if (!d) return '';
+      const h = (document.getElementById(`${prefix}Hour`).value || '00').padStart(2, '0');
+      const m = (document.getElementById(`${prefix}Min`).value || '00').padStart(2, '0');
+      return `${d} ${h}:${m}`;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toastNotif');
+      const text = document.getElementById('toastText');
+      if (!toast || !text) return;
+      text.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2800);
+    }
+
+    function openMekanikModal(id) {
+      const row = allRows.find(r => Number(r.id) === Number(id));
+      if (!row) return;
+
+      document.getElementById('modalRowId').value = row.id;
+      document.getElementById('modalMekanikInput').value = row.mekanik || '';
+      setSplitDateTime('modalMulai', row.mulai);
+      setSplitDateTime('modalSelesai', row.selesai);
+
+      document.getElementById('modalTgl').textContent = formatFilterDateDisplay(row.tgl);
+      document.getElementById('modalNama').textContent = joinPipe(row.nama, row.hp);
+      document.getElementById('modalNopol').textContent = joinPipe(row.nopol, row.nobak);
+      document.getElementById('modalOdometer').textContent = row.odometer || '-';
+      document.getElementById('modalPlanner').textContent = joinPipe(row.planner, row.tipe_unit || row.unit);
+      document.getElementById('modalKendala').textContent = row.kendala || '-';
+      document.getElementById('modalKebutuhan').textContent = row.kebutuhan || '-';
+
+      const errEl = document.getElementById('modalErrorMsg');
+      errEl.classList.add('hidden');
+      errEl.textContent = '';
+
+      const lastInfo = document.getElementById('modalLastUpdateInfo');
+      if (row.updated || row.updatedby) {
+        document.getElementById('modalUpdatedText').textContent = row.updated || '-';
+        document.getElementById('modalUpdatedByText').textContent = row.updatedby || '-';
+        lastInfo.classList.remove('hidden');
+      } else {
+        lastInfo.classList.add('hidden');
+      }
+
+      const modal = document.getElementById('mekanikModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => {
+        document.getElementById('modalMekanikInput').focus();
+      }, 50);
+    }
+
+    function closeMekanikModal() {
+      const modal = document.getElementById('mekanikModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function onModalBackdropClick(event) {
+      if (event.target && event.target.id === 'mekanikModal') {
+        closeMekanikModal();
+      }
+    }
+
+    async function saveMekanik(event) {
+      event.preventDefault();
+      const id = document.getElementById('modalRowId').value;
+      const mekanik = document.getElementById('modalMekanikInput').value.trim();
+      const mulai = getSplitDateTime('modalMulai');
+      const selesai = getSplitDateTime('modalSelesai');
+      const errEl = document.getElementById('modalErrorMsg');
+      const btn = document.getElementById('btnSaveMekanik');
+      const icon = document.getElementById('btnSaveMekanikIcon');
+
+      errEl.classList.add('hidden');
+      errEl.textContent = '';
+
+      if (mulai && selesai && selesai < mulai) {
+        errEl.textContent = 'Tgl akhir tidak boleh lebih awal dari tgl mulai.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      if (icon) icon.className = 'fa-solid fa-spinner fa-spin text-[11px]';
+
+      try {
+        const res = await fetch(`/api/v1/storing/data/${encodeURIComponent(id)}/mekanik`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mekanik, mulai, selesai })
+        });
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success') {
+          throw new Error(json.message || 'Gagal menyimpan data mekanik');
+        }
+        closeMekanikModal();
+        showToast('Data mekanik berhasil disimpan');
+        await fetchStoringData();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        if (icon) icon.className = 'fa-solid fa-floppy-disk text-[11px]';
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modal = document.getElementById('mekanikModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeMekanikModal();
+        }
+      }
+    });
+
     document.addEventListener('DOMContentLoaded', () => {
+      initTimeSelects();
       initDateFilters();
       fetchStoringData();
     });
