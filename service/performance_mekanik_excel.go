@@ -366,10 +366,7 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 		}
 		totalRow := sumLastRow + 1
 
-		chartStartRow := totalRow + 2
-		chartEndRow := chartStartRow + 12
-
-		detailTitleRow := chartEndRow + 1
+		detailTitleRow := totalRow + 2
 		detailHeaderRow := detailTitleRow + 1
 		detailFirstRow := detailHeaderRow + 1
 		detailLastRow := detailFirstRow + len(g.Rows) - 1
@@ -455,54 +452,7 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 		_ = f.SetCellFormula(sheetName, fmt.Sprintf("J%d", totalRow), fmt.Sprintf("IFERROR(H%d/(G%d+H%d),0)", totalRow, totalRow, totalRow))
 		_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", totalRow), fmt.Sprintf("J%d", totalRow), totPctStyle)
 		_ = f.SetRowHeight(sheetName, totalRow, 21)
-
-		// Horizontal Stacked Bar Chart: Tepat Waktu (7.Selesai✓) vs Terlambat (6.Selesai⏳!)
-		if len(mechanics) > 0 {
-			qName := quoteSheetName(sheetName)
-			chartErr := f.AddChart(sheetName, fmt.Sprintf("B%d", chartStartRow), &excelize.Chart{
-				Type: excelize.BarStacked,
-				Series: []excelize.ChartSeries{
-					{
-						Name:       fmt.Sprintf("%s!$H$%d", qName, sumHeaderRow),
-						Categories: fmt.Sprintf("%s!$B$%d:$B$%d", qName, sumFirstRow, sumLastRow),
-						Values:     fmt.Sprintf("%s!$H$%d:$H$%d", qName, sumFirstRow, sumLastRow),
-						Fill:       excelize.Fill{Type: "pattern", Color: []string{"10B981"}, Pattern: 1},
-					},
-					{
-						Name:       fmt.Sprintf("%s!$G$%d", qName, sumHeaderRow),
-						Categories: fmt.Sprintf("%s!$B$%d:$B$%d", qName, sumFirstRow, sumLastRow),
-						Values:     fmt.Sprintf("%s!$G$%d:$G$%d", qName, sumFirstRow, sumLastRow),
-						Fill:       excelize.Fill{Type: "pattern", Color: []string{"F59E0B"}, Pattern: 1},
-					},
-				},
-				Title: excelize.ChartTitle{
-					Paragraph: []excelize.RichTextRun{
-						{
-							Text: "Perbandingan Pekerjaan Tepat Waktu vs Terlambat per Mekanik",
-							Font: &excelize.Font{Bold: true, Size: 11, Color: "0F172A"},
-						},
-					},
-				},
-				Legend: excelize.ChartLegend{
-					Position:      "top",
-					ShowLegendKey: false,
-				},
-				Dimension: excelize.ChartDimension{
-					Width:  1020,
-					Height: 240,
-				},
-				PlotArea: excelize.ChartPlotArea{
-					ShowVal: false,
-				},
-				XAxis: excelize.ChartAxis{
-					ReverseOrder: true,
-				},
-				YAxis: excelize.ChartAxis{
-					MajorGridLines: true,
-				},
-			})
-			_ = chartErr
-		}
+		_ = f.SetRowHeight(sheetName, totalRow+1, 10)
 
 		// Log Detail Pekerjaan Mekanik
 		_ = f.SetCellValue(sheetName, fmt.Sprintf("B%d", detailTitleRow), "LOG DETAIL PEKERJAAN MEKANIK")
@@ -561,6 +511,40 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 
 			_ = f.SetRowHeight(sheetName, r, 20)
 		}
+
+		// Print / Page Setup: Fit All Columns on 1 Page (Landscape A4)
+		fitToPage := true
+		_ = f.SetSheetProps(sheetName, &excelize.SheetPropsOptions{
+			FitToPage: &fitToPage,
+		})
+		orientation := "landscape"
+		paperA4 := 9
+		fitWidth := 1
+		fitHeight := 0
+		_ = f.SetPageLayout(sheetName, &excelize.PageLayoutOptions{
+			Size:        &paperA4,
+			Orientation: &orientation,
+			FitToWidth:  &fitWidth,
+			FitToHeight: &fitHeight,
+		})
+		marginLR := 0.25
+		marginTB := 0.35
+		marginHF := 0.2
+		centerH := true
+		_ = f.SetPageMargins(sheetName, &excelize.PageLayoutMarginsOptions{
+			Left:         &marginLR,
+			Right:        &marginLR,
+			Top:          &marginTB,
+			Bottom:       &marginTB,
+			Header:       &marginHF,
+			Footer:       &marginHF,
+			Horizontally: &centerH,
+		})
+		_ = f.SetDefinedName(&excelize.DefinedName{
+			Name:     "_xlnm.Print_Area",
+			RefersTo: fmt.Sprintf("%s!$B$2:$J$%d", quoteSheetName(sheetName), detailLastRow),
+			Scope:    sheetName,
+		})
 	}
 
 	if defaultSheet != "" && len(groups) > 0 {
