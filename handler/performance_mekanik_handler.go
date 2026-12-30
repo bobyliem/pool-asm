@@ -87,8 +87,9 @@ func (h *PerformanceMekanikHandler) ExportExcel(c *gin.Context) {
 	if strings.TrimSpace(area) == "" {
 		area = c.Query("site")
 	}
+	mode := c.Query("mode")
 
-	xlsxBytes, filename, err := h.svc.ExportExcel(tglAwal, tglAkhir, area)
+	xlsxBytes, filename, err := h.svc.ExportExcel(tglAwal, tglAkhir, area, mode)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if strings.Contains(strings.ToLower(err.Error()), "tidak ada data") {

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"asm/models"
@@ -15,11 +16,11 @@ import (
 
 var (
 	statusColumns = []string{
-		"2.BlmMulai⏳!",
+		"2.BlmMulai⚠",
 		"3.BlmMulai📋",
-		"4.Kerja⏳!",
+		"4.Kerja⚠",
 		"5.Kerja✓",
-		"6.Selesai⏳!",
+		"6.Selesai⚠",
 		"7.Selesai✓",
 	}
 	invalidSheetCharsRe = regexp.MustCompile(`[\\/?*\[\]:]`)
@@ -78,6 +79,40 @@ func quoteSheetName(name string) string {
 }
 
 func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tglAwal, tglAkhir, area string) ([]byte, string, error) {
+	return buildPerformanceMekanikExcelWithMode(rows, tglAwal, tglAkhir, area, "")
+}
+
+func buildPerformanceMekanikExcelWithMode(rows []models.PerformanceMekanikExportRow, tglAwal, tglAkhir, area, mode string) ([]byte, string, error) {
+	isPrior := strings.EqualFold(strings.TrimSpace(mode), "prior")
+	if isPrior {
+		filtered := make([]models.PerformanceMekanikExportRow, 0, len(rows))
+		for _, r := range rows {
+			if (r.NoteMekanik == "6.Selesai⚠" || r.NoteMekanik == "7.Selesai✓") &&
+				!strings.EqualFold(strings.TrimSpace(r.Purpose), "Storing") {
+				filtered = append(filtered, r)
+			}
+		}
+		sort.SliceStable(filtered, func(i, j int) bool {
+			a, b := filtered[i], filtered[j]
+			if si, sj := strings.ToLower(a.Site), strings.ToLower(b.Site); si != sj {
+				return si < sj
+			}
+			if a.NoteMekanik != b.NoteMekanik {
+				return a.NoteMekanik < b.NoteMekanik
+			}
+			if ji, jj := strings.ToLower(a.JnsBengkel), strings.ToLower(b.JnsBengkel); ji != jj {
+				return ji < jj
+			}
+			if li, lj := strings.ToLower(a.Leader), strings.ToLower(b.Leader); li != lj {
+				return li < lj
+			}
+			if mi, mj := strings.ToLower(a.Mekanik), strings.ToLower(b.Mekanik); mi != mj {
+				return mi < mj
+			}
+			return a.MulaiRaw > b.MulaiRaw
+		})
+		rows = filtered
+	}
 	if len(rows) == 0 {
 		return nil, "", fmt.Errorf("tidak ada data pekerjaan untuk diexport")
 	}
@@ -286,12 +321,12 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 		return st
 	}
 	statusStyles := map[string]int{
-		"7.Selesai✓":  makeStatusStyle("DCFCE7", "166534"),
-		"6.Selesai⏳!": makeStatusStyle("FEE2E2", "991B1B"),
-		"5.Kerja✓":    makeStatusStyle("DBEAFE", "1E40AF"),
-		"4.Kerja⏳!":   makeStatusStyle("FEF3C7", "92400E"),
+		"7.Selesai✓":   makeStatusStyle("DCFCE7", "166534"),
+		"6.Selesai⚠":   makeStatusStyle("FEE2E2", "991B1B"),
+		"5.Kerja✓":     makeStatusStyle("DBEAFE", "1E40AF"),
+		"4.Kerja⚠":     makeStatusStyle("FEF3C7", "92400E"),
 		"3.BlmMulai📋": makeStatusStyle("F1F5F9", "334155"),
-		"2.BlmMulai⏳!": makeStatusStyle("FFEDD5", "9A3412"),
+		"2.BlmMulai⚠":  makeStatusStyle("FFEDD5", "9A3412"),
 	}
 
 	usedSheetNames := make(map[string]bool)
@@ -311,7 +346,9 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 		showGrid := false
 		_ = f.SetSheetView(sheetName, 0, &excelize.ViewOptions{ShowGridLines: &showGrid})
 
-		// Lebar kolom
+		// Lebar kolom & kolom akhir sesuai mode
+		detailLastCol := "J"
+		detailStatusCol := "H"
 		widths := map[string]float64{
 			"A": 2.5,
 			"B": 21,
@@ -324,19 +361,37 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 			"I": 30,
 			"J": 28,
 		}
+		if isPrior {
+			detailLastCol = "K"
+			detailStatusCol = "I"
+			widths = map[string]float64{
+				"A": 2.5,
+				"B": 21,
+				"C": 14,
+				"D": 15,
+				"E": 17,
+				"F": 17,
+				"G": 11,
+				"H": 11,
+				"I": 14.5,
+				"J": 30,
+				"K": 28,
+			}
+		}
 		for col, w := range widths {
 			_ = f.SetColWidth(sheetName, col, col, w)
 		}
 
 		// Banner Title & Subtitle
-		_ = f.MergeCell(sheetName, "B2", "J2")
-		_ = f.SetCellValue(sheetName, "B2", fmt.Sprintf("LAPORAN KINERJA MEKANIK - %s", g.Leader))
-		_ = f.SetCellStyle(sheetName, "B2", "J2", titleStyle)
+		periodLabel := fmt.Sprintf("%s - %s", formatPeriodDate(tglAwal), formatPeriodDate(tglAkhir))
+		_ = f.MergeCell(sheetName, "B2", detailLastCol+"2")
+		_ = f.SetCellValue(sheetName, "B2", fmt.Sprintf("LAPORAN KINERJA MEKANIK [%s] - %s", periodLabel, g.Leader))
+		_ = f.SetCellStyle(sheetName, "B2", detailLastCol+"2", titleStyle)
 		_ = f.SetRowHeight(sheetName, 2, 28)
 
-		_ = f.MergeCell(sheetName, "B3", "J3")
+		_ = f.MergeCell(sheetName, "B3", detailLastCol+"3")
 		_ = f.SetCellValue(sheetName, "B3", fmt.Sprintf("Cabang: %s  |  Kategori: %s", g.Site, g.Kategori))
-		_ = f.SetCellStyle(sheetName, "B3", "J3", subtitleStyle)
+		_ = f.SetCellStyle(sheetName, "B3", detailLastCol+"3", subtitleStyle)
 		_ = f.SetRowHeight(sheetName, 3, 20)
 		_ = f.SetRowHeight(sheetName, 4, 10)
 
@@ -374,6 +429,18 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 			detailLastRow = detailFirstRow
 		}
 
+		// Kolom status pada Ringkasan Kinerja Mekanik
+		activeStatusCols := statusColumns
+		if isPrior {
+			activeStatusCols = []string{"6.Selesai⚠", "7.Selesai✓"}
+		}
+		lastStatusColIdx := 2 + len(activeStatusCols)
+		lastStatusCol, _ := excelize.ColumnNumberToName(lastStatusColIdx)
+		lateCol, _ := excelize.ColumnNumberToName(lastStatusColIdx - 1)
+		onTimeCol, _ := excelize.ColumnNumberToName(lastStatusColIdx)
+		totalCol, _ := excelize.ColumnNumberToName(lastStatusColIdx + 1)
+		pctCol, _ := excelize.ColumnNumberToName(lastStatusColIdx + 2)
+
 		// KPI Cards (Rows 5-6)
 		kpiDefs := []struct {
 			startCol, endCol string
@@ -381,10 +448,10 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 			formula          string
 			valStyle         int
 		}{
-			{"B", "C", "Total Pekerjaan", fmt.Sprintf("I%d", totalRow), kpiValueIntStyle},
-			{"D", "E", "Selesai Tepat Waktu", fmt.Sprintf("H%d", totalRow), kpiValueIntStyle},
-			{"F", "G", "Selesai Terlambat", fmt.Sprintf("G%d", totalRow), kpiValueIntStyle},
-			{"H", "J", "Tingkat Ketepatan Waktu", fmt.Sprintf("J%d", totalRow), kpiValuePctStyle},
+			{"B", "C", "Total Pekerjaan", fmt.Sprintf("%s%d", totalCol, totalRow), kpiValueIntStyle},
+			{"D", "E", "Selesai Tepat Waktu", fmt.Sprintf("%s%d", onTimeCol, totalRow), kpiValueIntStyle},
+			{"F", "G", "Selesai Terlambat", fmt.Sprintf("%s%d", lateCol, totalRow), kpiValueIntStyle},
+			{"H", detailLastCol, "Tingkat Ketepatan Waktu", fmt.Sprintf("%s%d", pctCol, totalRow), kpiValuePctStyle},
 		}
 		_ = f.SetRowHeight(sheetName, 5, 18)
 		_ = f.SetRowHeight(sheetName, 6, 26)
@@ -400,21 +467,21 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 
 		// Ringkasan Kinerja Mekanik
 		_ = f.SetCellValue(sheetName, "B8", "RINGKASAN KINERJA MEKANIK")
-		_ = f.SetCellStyle(sheetName, "B8", "J8", sectionStyle)
+		_ = f.SetCellStyle(sheetName, "B8", pctCol+"8", sectionStyle)
 		_ = f.SetRowHeight(sheetName, 8, 20)
 
 		_ = f.SetCellValue(sheetName, fmt.Sprintf("B%d", sumHeaderRow), "Nama Mekanik")
 		_ = f.SetCellStyle(sheetName, fmt.Sprintf("B%d", sumHeaderRow), fmt.Sprintf("B%d", sumHeaderRow), headerLeftStyle)
-		for i, sc := range statusColumns {
+		for i, sc := range activeStatusCols {
 			col, _ := excelize.ColumnNumberToName(3 + i)
 			cell := fmt.Sprintf("%s%d", col, sumHeaderRow)
 			_ = f.SetCellValue(sheetName, cell, sc)
 			_ = f.SetCellStyle(sheetName, cell, cell, headerStyle)
 		}
-		_ = f.SetCellValue(sheetName, fmt.Sprintf("I%d", sumHeaderRow), "Total")
-		_ = f.SetCellStyle(sheetName, fmt.Sprintf("I%d", sumHeaderRow), fmt.Sprintf("I%d", sumHeaderRow), headerStyle)
-		_ = f.SetCellValue(sheetName, fmt.Sprintf("J%d", sumHeaderRow), "% Tepat Waktu")
-		_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", sumHeaderRow), fmt.Sprintf("J%d", sumHeaderRow), headerStyle)
+		_ = f.SetCellValue(sheetName, fmt.Sprintf("%s%d", totalCol, sumHeaderRow), "Total")
+		_ = f.SetCellStyle(sheetName, fmt.Sprintf("%s%d", totalCol, sumHeaderRow), fmt.Sprintf("%s%d", totalCol, sumHeaderRow), headerStyle)
+		_ = f.SetCellValue(sheetName, fmt.Sprintf("%s%d", pctCol, sumHeaderRow), "% Tepat Waktu")
+		_ = f.SetCellStyle(sheetName, fmt.Sprintf("%s%d", pctCol, sumHeaderRow), fmt.Sprintf("%s%d", pctCol, sumHeaderRow), headerStyle)
 		_ = f.SetRowHeight(sheetName, sumHeaderRow, 22)
 
 		// Rows per mekanik
@@ -422,49 +489,52 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 			r := sumFirstRow + idx
 			_ = f.SetCellValue(sheetName, fmt.Sprintf("B%d", r), mech)
 			_ = f.SetCellStyle(sheetName, fmt.Sprintf("B%d", r), fmt.Sprintf("B%d", r), sumTextStyle)
-			for i := range statusColumns {
+			for i := range activeStatusCols {
 				col, _ := excelize.ColumnNumberToName(3 + i)
-				formula := fmt.Sprintf(`COUNTIFS($B$%d:$B$%d,$B%d,$H$%d:$H$%d,%s$%d)`,
+				formula := fmt.Sprintf(`COUNTIFS($B$%d:$B$%d,$B%d,$%s$%d:$%s$%d,%s$%d)`,
 					detailFirstRow, detailLastRow, r,
-					detailFirstRow, detailLastRow, col, sumHeaderRow,
+					detailStatusCol, detailFirstRow, detailStatusCol, detailLastRow, col, sumHeaderRow,
 				)
 				cell := fmt.Sprintf("%s%d", col, r)
 				_ = f.SetCellFormula(sheetName, cell, formula)
 				_ = f.SetCellStyle(sheetName, cell, cell, sumNumStyle)
 			}
-			_ = f.SetCellFormula(sheetName, fmt.Sprintf("I%d", r), fmt.Sprintf("SUM(C%d:H%d)", r, r))
-			_ = f.SetCellStyle(sheetName, fmt.Sprintf("I%d", r), fmt.Sprintf("I%d", r), sumNumStyle)
-			// Rumus disepakati: 7.Selesai✓ / (6.Selesai⏳! + 7.Selesai✓)
-			_ = f.SetCellFormula(sheetName, fmt.Sprintf("J%d", r), fmt.Sprintf("IFERROR(H%d/(G%d+H%d),0)", r, r, r))
-			_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", r), fmt.Sprintf("J%d", r), sumPctStyle)
+			_ = f.SetCellFormula(sheetName, fmt.Sprintf("%s%d", totalCol, r), fmt.Sprintf("SUM(C%d:%s%d)", r, lastStatusCol, r))
+			_ = f.SetCellStyle(sheetName, fmt.Sprintf("%s%d", totalCol, r), fmt.Sprintf("%s%d", totalCol, r), sumNumStyle)
+			// Rumus disepakati: 7.Selesai✓ / (6.Selesai⚠ + 7.Selesai✓)
+			_ = f.SetCellFormula(sheetName, fmt.Sprintf("%s%d", pctCol, r), fmt.Sprintf("IFERROR(%s%d/(%s%d+%s%d),0)", onTimeCol, r, lateCol, r, onTimeCol, r))
+			_ = f.SetCellStyle(sheetName, fmt.Sprintf("%s%d", pctCol, r), fmt.Sprintf("%s%d", pctCol, r), sumPctStyle)
 			_ = f.SetRowHeight(sheetName, r, 19)
 		}
 
 		// Total Row
 		_ = f.SetCellValue(sheetName, fmt.Sprintf("B%d", totalRow), "Total")
 		_ = f.SetCellStyle(sheetName, fmt.Sprintf("B%d", totalRow), fmt.Sprintf("B%d", totalRow), totTextStyle)
-		for i := 0; i < 7; i++ {
+		for i := 0; i < len(activeStatusCols)+1; i++ {
 			col, _ := excelize.ColumnNumberToName(3 + i)
 			cell := fmt.Sprintf("%s%d", col, totalRow)
 			_ = f.SetCellFormula(sheetName, cell, fmt.Sprintf("SUM(%s%d:%s%d)", col, sumFirstRow, col, sumLastRow))
 			_ = f.SetCellStyle(sheetName, cell, cell, totNumStyle)
 		}
-		_ = f.SetCellFormula(sheetName, fmt.Sprintf("J%d", totalRow), fmt.Sprintf("IFERROR(H%d/(G%d+H%d),0)", totalRow, totalRow, totalRow))
-		_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", totalRow), fmt.Sprintf("J%d", totalRow), totPctStyle)
+		_ = f.SetCellFormula(sheetName, fmt.Sprintf("%s%d", pctCol, totalRow), fmt.Sprintf("IFERROR(%s%d/(%s%d+%s%d),0)", onTimeCol, totalRow, lateCol, totalRow, onTimeCol, totalRow))
+		_ = f.SetCellStyle(sheetName, fmt.Sprintf("%s%d", pctCol, totalRow), fmt.Sprintf("%s%d", pctCol, totalRow), totPctStyle)
 		_ = f.SetRowHeight(sheetName, totalRow, 21)
 		_ = f.SetRowHeight(sheetName, totalRow+1, 10)
 
 		// Log Detail Pekerjaan Mekanik
 		_ = f.SetCellValue(sheetName, fmt.Sprintf("B%d", detailTitleRow), "LOG DETAIL PEKERJAAN MEKANIK")
-		_ = f.SetCellStyle(sheetName, fmt.Sprintf("B%d", detailTitleRow), fmt.Sprintf("J%d", detailTitleRow), sectionStyle)
+		_ = f.SetCellStyle(sheetName, fmt.Sprintf("B%d", detailTitleRow), fmt.Sprintf("%s%d", detailLastCol, detailTitleRow), sectionStyle)
 		_ = f.SetRowHeight(sheetName, detailTitleRow, 20)
 
 		detailHeaders := []string{"Mekanik", "Purpose", "Nopol", "Mulai", "Tenggat Waktu", "Selesai", "Status", "Servis", "Catatan"}
+		if isPrior {
+			detailHeaders = []string{"Mekanik", "Purpose", "Nopol", "Mulai", "Selesai", "WktKrj", "Estimasi", "Status", "Servis", "Catatan"}
+		}
 		for i, h := range detailHeaders {
 			col, _ := excelize.ColumnNumberToName(2 + i)
 			cell := fmt.Sprintf("%s%d", col, detailHeaderRow)
 			_ = f.SetCellValue(sheetName, cell, h)
-			if i == 0 || i == 7 || i == 8 {
+			if i == 0 || i == len(detailHeaders)-2 || i == len(detailHeaders)-1 {
 				_ = f.SetCellStyle(sheetName, cell, cell, headerLeftStyle)
 			} else {
 				_ = f.SetCellStyle(sheetName, cell, cell, headerStyle)
@@ -490,24 +560,56 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 			_ = f.SetCellValue(sheetName, fmt.Sprintf("E%d", r), item.Mulai)
 			_ = f.SetCellStyle(sheetName, fmt.Sprintf("E%d", r), fmt.Sprintf("E%d", r), cStyle)
 
-			_ = f.SetCellValue(sheetName, fmt.Sprintf("F%d", r), item.TenggatWkt)
-			_ = f.SetCellStyle(sheetName, fmt.Sprintf("F%d", r), fmt.Sprintf("F%d", r), cStyle)
+			if isPrior {
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("F%d", r), item.Selesai)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("F%d", r), fmt.Sprintf("F%d", r), cStyle)
 
-			_ = f.SetCellValue(sheetName, fmt.Sprintf("G%d", r), item.Selesai)
-			_ = f.SetCellStyle(sheetName, fmt.Sprintf("G%d", r), fmt.Sprintf("G%d", r), cStyle)
+				if item.WktKrj != nil {
+					_ = f.SetCellValue(sheetName, fmt.Sprintf("G%d", r), *item.WktKrj)
+				} else {
+					_ = f.SetCellValue(sheetName, fmt.Sprintf("G%d", r), "")
+				}
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("G%d", r), fmt.Sprintf("G%d", r), cStyle)
 
-			_ = f.SetCellValue(sheetName, fmt.Sprintf("H%d", r), item.NoteMekanik)
-			if st, ok := statusStyles[item.NoteMekanik]; ok {
-				_ = f.SetCellStyle(sheetName, fmt.Sprintf("H%d", r), fmt.Sprintf("H%d", r), st)
-			} else {
+				if item.Estimasi != nil {
+					_ = f.SetCellValue(sheetName, fmt.Sprintf("H%d", r), *item.Estimasi)
+				} else {
+					_ = f.SetCellValue(sheetName, fmt.Sprintf("H%d", r), "")
+				}
 				_ = f.SetCellStyle(sheetName, fmt.Sprintf("H%d", r), fmt.Sprintf("H%d", r), cStyle)
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("I%d", r), item.NoteMekanik)
+				if st, ok := statusStyles[item.NoteMekanik]; ok {
+					_ = f.SetCellStyle(sheetName, fmt.Sprintf("I%d", r), fmt.Sprintf("I%d", r), st)
+				} else {
+					_ = f.SetCellStyle(sheetName, fmt.Sprintf("I%d", r), fmt.Sprintf("I%d", r), cStyle)
+				}
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("J%d", r), item.Servis)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", r), fmt.Sprintf("J%d", r), lStyle)
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("K%d", r), item.Notes)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("K%d", r), fmt.Sprintf("K%d", r), lStyle)
+			} else {
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("F%d", r), item.TenggatWkt)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("F%d", r), fmt.Sprintf("F%d", r), cStyle)
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("G%d", r), item.Selesai)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("G%d", r), fmt.Sprintf("G%d", r), cStyle)
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("H%d", r), item.NoteMekanik)
+				if st, ok := statusStyles[item.NoteMekanik]; ok {
+					_ = f.SetCellStyle(sheetName, fmt.Sprintf("H%d", r), fmt.Sprintf("H%d", r), st)
+				} else {
+					_ = f.SetCellStyle(sheetName, fmt.Sprintf("H%d", r), fmt.Sprintf("H%d", r), cStyle)
+				}
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("I%d", r), item.Servis)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("I%d", r), fmt.Sprintf("I%d", r), lStyle)
+
+				_ = f.SetCellValue(sheetName, fmt.Sprintf("J%d", r), item.Notes)
+				_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", r), fmt.Sprintf("J%d", r), lStyle)
 			}
-
-			_ = f.SetCellValue(sheetName, fmt.Sprintf("I%d", r), item.Servis)
-			_ = f.SetCellStyle(sheetName, fmt.Sprintf("I%d", r), fmt.Sprintf("I%d", r), lStyle)
-
-			_ = f.SetCellValue(sheetName, fmt.Sprintf("J%d", r), item.Notes)
-			_ = f.SetCellStyle(sheetName, fmt.Sprintf("J%d", r), fmt.Sprintf("J%d", r), lStyle)
 
 			_ = f.SetRowHeight(sheetName, r, 20)
 		}
@@ -542,7 +644,7 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 		})
 		_ = f.SetDefinedName(&excelize.DefinedName{
 			Name:     "_xlnm.Print_Area",
-			RefersTo: fmt.Sprintf("%s!$B$2:$J$%d", quoteSheetName(sheetName), detailLastRow),
+			RefersTo: fmt.Sprintf("%s!$B$2:$%s$%d", quoteSheetName(sheetName), detailLastCol, detailLastRow),
 			Scope:    sheetName,
 		})
 	}
@@ -563,10 +665,24 @@ func buildPerformanceMekanikExcel(rows []models.PerformanceMekanikExportRow, tgl
 		safeArea := regexp.MustCompile(`[^a-zA-Z0-9_-]`).ReplaceAllString(trimmedArea, "_")
 		areaSuffix = "_" + safeArea
 	}
-	filename := fmt.Sprintf("Performance_Mekanik%s_%s_sd_%s.xlsx", areaSuffix, tglAwal, tglAkhir)
+	modeSuffix := ""
+	if isPrior {
+		modeSuffix = "_Prior"
+	}
+	filename := fmt.Sprintf("Performance_Mekanik%s%s_%s_sd_%s.xlsx", modeSuffix, areaSuffix, tglAwal, tglAkhir)
 	return buf.Bytes(), filename, nil
 }
 
 func stringPtr(s string) *string {
 	return &s
+}
+
+func formatPeriodDate(dateStr string) string {
+	s := strings.TrimSpace(dateStr)
+	if len(s) >= 10 {
+		if t, err := time.Parse("2006-01-02", s[:10]); err == nil {
+			return t.Format("02 Jan 2006")
+		}
+	}
+	return s
 }

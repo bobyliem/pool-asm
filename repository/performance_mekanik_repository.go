@@ -192,13 +192,13 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 				, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
 				, sod.finishedAt AS selesai
 				, CASE
-					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai✓'
-					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai⏳!'
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL (sod.estimated_time + 1) MINUTE THEN '7.Selesai✓'
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL (sod.estimated_time + 1) MINUTE THEN '6.Selesai⚠'
 					WHEN u.name IS NULL THEN '1.BelumSet'
 					WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.Kerja✓'
-					WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.Kerja⏳!'
+					WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.Kerja⚠'
 					WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.BlmMulai📋'
-					WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.BlmMulai⏳!'
+					WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.BlmMulai⚠'
 				END AS noteMekanik
 				, CASE WHEN so.category_value = 'Storing' THEN 1 ELSE 0 END AS urut
 			FROM workshop.service_order_details sod
@@ -260,6 +260,8 @@ func (r *performanceMekanikRepository) GetExportRows(tglAwal, tglAkhir, area str
 			, IFNULL(DATE_FORMAT(dt.mulai, '%Y-%m-%d %H:%i:%s'), '') AS mulaiRaw
 			, IFNULL(DATE_FORMAT(dt.deadline, '%d-%b-%y %H:%i'), '') AS tenggatWkt
 			, IFNULL(DATE_FORMAT(dt.selesai, '%d-%b-%y %H:%i'), '') AS selesai
+			, TIMESTAMPDIFF(MINUTE, dt.mulai, dt.selesai) AS wktKrj
+			, dt.estWkt AS estimasi
 			, dt.servis, dt.notes, dt.urut
 		FROM (
 			SELECT s.name AS site, so.number AS spk
@@ -272,13 +274,13 @@ func (r *performanceMekanikRepository) GetExportRows(tglAwal, tglAkhir, area str
 				, sod.startedAt + INTERVAL sod.estimated_time MINUTE AS deadline
 				, sod.finishedAt AS selesai
 				, CASE
-					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '7.Selesai✓'
-					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '6.Selesai⏳!'
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt <= sod.startedAt + INTERVAL (sod.estimated_time + 1) MINUTE THEN '7.Selesai✓'
+					WHEN sod.finishedAt IS NOT NULL AND sod.finishedAt > sod.startedAt + INTERVAL (sod.estimated_time + 1) MINUTE THEN '6.Selesai⚠'
 					WHEN u.name IS NULL THEN '1.BelumSet'
 					WHEN sod.finishedAt IS NULL AND NOW() <= sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '5.Kerja✓'
-					WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.Kerja⏳!'
+					WHEN sod.finishedAt IS NULL AND NOW() > sod.startedAt + INTERVAL sod.estimated_time MINUTE THEN '4.Kerja⚠'
 					WHEN sod.startedAt IS NULL AND NOW() <= so.releasedAt + INTERVAL 2 HOUR THEN '3.BlmMulai📋'
-					WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.BlmMulai⏳!'
+					WHEN sod.startedAt IS NULL AND NOW() > so.releasedAt + INTERVAL 2 HOUR THEN '2.BlmMulai⚠'
 				END AS noteMekanik
 				, IFNULL(ss.name, '') AS servis
 				, IFNULL(sod.notes, '') AS notes
@@ -337,7 +339,7 @@ func (r *performanceMekanikRepository) GetExportRows(tglAwal, tglAkhir, area str
 		if mi, mj := strings.ToLower(a.Mekanik), strings.ToLower(b.Mekanik); mi != mj {
 			return mi < mj
 		}
-		return a.MulaiRaw < b.MulaiRaw
+		return a.MulaiRaw > b.MulaiRaw
 	})
 
 	return rows, nil

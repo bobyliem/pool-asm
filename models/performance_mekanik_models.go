@@ -46,6 +46,8 @@ type PerformanceMekanikExportRow struct {
 	MulaiRaw    string `gorm:"column:mulaiRaw" json:"-"`
 	TenggatWkt  string `gorm:"column:tenggatWkt" json:"tenggat_wkt"`
 	Selesai     string `gorm:"column:selesai" json:"selesai"`
+	WktKrj      *int   `gorm:"column:wktKrj" json:"wkt_krj"`
+	Estimasi    *int   `gorm:"column:estimasi" json:"estimasi"`
 	Servis      string `gorm:"column:servis" json:"servis"`
 	Notes       string `gorm:"column:notes" json:"notes"`
 	Urut        int    `gorm:"column:urut" json:"urut"`
