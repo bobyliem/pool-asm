@@ -30,7 +30,7 @@ func (r *dataStoringRepository) GetData(tglAwal, tglAkhir string) ([]models.Data
 	err := r.dbCsv.Raw(`
 		SELECT
 			sa.id,
-			COALESCE(DATE_FORMAT(sa.tgl, '%Y-%m-%d'), '') AS tgl,
+			COALESCE(DATE_FORMAT(sa.created, '%d-%b-%Y %H:%i'), '') AS tgl,
 			COALESCE(sa.nama, '') AS nama,
 			COALESCE(sa.hp, '') AS hp,
 			COALESCE(sa.nopol, '') AS nopol,

@@ -359,9 +359,19 @@
       renderTable();
     }
 
-    function renderStatusCards() {
-      const counts = { ALL: allItems.length };
-      allItems.forEach(it => {
+    function getSearchMatchedItems() {
+      const kw = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      if (!kw) return allItems;
+      return allItems.filter(it => {
+        const hay = `${it.site} ${it.divisi} ${it.leader} ${it.mekanik} ${it.service_name} ${it.note_mekanik} ${it.spk} ${it.nopol} ${it.notes}`.toLowerCase();
+        return hay.includes(kw);
+      });
+    }
+
+    function renderStatusCards(sourceItems) {
+      const base = Array.isArray(sourceItems) ? sourceItems : getSearchMatchedItems();
+      const counts = { ALL: base.length };
+      base.forEach(it => {
         counts[it.note_mekanik] = (counts[it.note_mekanik] || 0) + 1;
       });
 
@@ -396,13 +406,10 @@
     }
 
     function renderTable() {
-      const kw = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      filteredItems = allItems.filter(it => {
+      const searchMatched = getSearchMatchedItems();
+      renderStatusCards(searchMatched);
+      filteredItems = searchMatched.filter(it => {
         if (activeStatusFilter !== 'ALL' && it.note_mekanik !== activeStatusFilter) return false;
-        if (kw) {
-          const hay = `${it.site} ${it.divisi} ${it.leader} ${it.mekanik} ${it.service_name} ${it.note_mekanik} ${it.spk} ${it.nopol} ${it.notes}`.toLowerCase();
-          if (!hay.includes(kw)) return false;
-        }
         return true;
       });
 

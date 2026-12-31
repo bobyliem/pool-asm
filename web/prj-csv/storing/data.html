@@ -447,7 +447,7 @@
         return `
           <tr onclick="openMekanikModal(${Number(r.id)})" title="Klik untuk update mekanik &amp; waktu penanganan" class="hover:bg-blue-50/60 cursor-pointer transition">
             <td class="py-1.5 px-2 text-center text-slate-500 border-r border-slate-200 font-mono">${i + 1}</td>
-            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-medium text-slate-700">${escHtml(formatFilterDateDisplay(r.tgl))}</td>
+            <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-medium text-slate-700">${escHtml(r.tgl || '-')}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 text-center whitespace-nowrap cursor-default" onclick="event.stopPropagation()">${mapsCell}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 text-slate-700">${escHtml(r.lokasi || '-')}</td>
             <td class="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-bold text-slate-900">${escHtml(r.nopol || '-')}</td>
@@ -609,7 +609,7 @@
       setSplitDateTime('modalMulai', row.mulai);
       setSplitDateTime('modalSelesai', row.selesai);
 
-      document.getElementById('modalTgl').textContent = formatFilterDateDisplay(row.tgl);
+      document.getElementById('modalTgl').textContent = row.tgl || '-';
       document.getElementById('modalNama').textContent = joinPipe(row.nama, row.hp);
       document.getElementById('modalNopol').textContent = joinPipe(row.nopol, row.nobak);
       document.getElementById('modalOdometer').textContent = row.odometer || '-';
