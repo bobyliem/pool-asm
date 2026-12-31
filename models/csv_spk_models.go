@@ -37,6 +37,7 @@ type CsvSpkDetailMetrics struct {
 type CsvSpkDetailItem struct {
 	Sku          string  `gorm:"column:sku" json:"sku"`
 	Product      string  `gorm:"column:product" json:"product"`
+	Notes        string  `gorm:"column:notes" json:"notes"`
 	Qty          float64 `gorm:"column:qty" json:"qty"`
 	UnitPrice    float64 `gorm:"column:unit_price" json:"unit_price"`
 	TotalPrice   float64 `gorm:"column:total_price" json:"total_price"`

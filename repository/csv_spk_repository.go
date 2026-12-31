@@ -135,6 +135,7 @@ func (r *csvSpkRepository) GetSpkDetail(nopol, tglAwal, tglAkhir string) (*model
 	queryService := `
 		SELECT IFNULL(s.code, '') AS sku
 			, IFNULL(s.name, '') AS product
+			, IFNULL(sod.notes, '') AS notes
 			, IFNULL(sod.qty, 0) AS qty
 			, IFNULL(sod.price, 0) AS unit_price
 			, IFNULL(sod.qty * sod.price, 0) AS total_price
@@ -157,7 +158,7 @@ func (r *csvSpkRepository) GetSpkDetail(nopol, tglAwal, tglAkhir string) (*model
 				OR (DATE(so.completedAt) IS NULL AND DATE(so.releasedAt) <= ?)
 				OR DATE(so.completedAt) BETWEEN ? AND ?
 			)
-		ORDER BY so.number, sod.id
+		ORDER BY sod.startedAt DESC, so.number, sod.id
 	`
 	if err := r.dbHo.Raw(queryService, nopol, tglAwal, tglAkhir, tglAkhir, tglAwal, tglAkhir).Scan(&services).Error; err != nil {
 		return nil, err

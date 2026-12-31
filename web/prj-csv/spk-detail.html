@@ -237,6 +237,7 @@
             <th class="py-1.5 px-2.5 w-10 text-center whitespace-nowrap">No</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap">SKU</th>
             <th class="py-1.5 px-2.5 whitespace-nowrap">Product / Deskripsi</th>
+            <th class="py-1.5 px-2.5 whitespace-nowrap">Notes</th>
             <th class="py-1.5 px-2.5 text-center whitespace-nowrap w-16">Qty</th>
             <th class="py-1.5 px-2.5 text-right whitespace-nowrap">Harga Satuan</th>
             <th class="py-1.5 px-2.5 text-right whitespace-nowrap font-bold">Total Harga</th>
@@ -249,7 +250,7 @@
         </thead>
         <tbody id="serviceTableBody" class="divide-y divide-slate-200/60 text-[11px]">
           <tr>
-            <td colspan="11" class="py-6 text-center text-slate-400">
+            <td colspan="12" class="py-6 text-center text-slate-400">
               <i class="fa-solid fa-spinner fa-spin text-base text-blue-600 mb-1 block"></i>
               Memuat data service...
             </td>
@@ -449,7 +450,7 @@
       document.getElementById('badgeServiceCount').innerText = `${items.length} Item`;
 
       if (items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" class="py-6 text-center text-slate-400">Tidak ada rincian service pada periode ini.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="py-6 text-center text-slate-400">Tidak ada rincian service pada periode ini.</td></tr>';
         return;
       }
 
@@ -496,6 +497,7 @@
             <td class="py-1.5 px-2.5 text-center text-slate-400 whitespace-nowrap">${i + 1}</td>
             <td class="py-1.5 px-2.5 font-mono text-[10.5px] ${skuColor} whitespace-nowrap">${row.sku || '-'}</td>
             <td class="py-1.5 px-2.5 ${prodColor} whitespace-nowrap">${row.product || '-'}</td>
+            <td class="py-1.5 px-2.5 text-slate-600 max-w-[260px] truncate" title="${(row.notes || '').replace(/"/g, '&quot;')}">${row.notes || '-'}</td>
             <td class="py-1.5 px-2.5 text-center font-mono whitespace-nowrap">${row.qty || 0}</td>
             <td class="py-1.5 px-2.5 text-right font-mono ${unitColor} whitespace-nowrap">${formatNumber(row.unit_price)}</td>
             <td class="py-1.5 px-2.5 text-right font-mono ${totalColor} whitespace-nowrap">${formatNumber(row.total_price)}</td>
@@ -652,6 +654,7 @@
         'No': idx + 1,
         'SKU': r.sku || '',
         'Product': r.product || '',
+        'Notes': r.notes || '',
         'Qty': r.qty || 0,
         'Harga Satuan': r.unit_price || 0,
         'Total Harga': r.total_price || 0,

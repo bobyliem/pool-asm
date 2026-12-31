@@ -414,7 +414,13 @@
         return;
       }
 
-      tbody.innerHTML = filteredItems.map((it, i) => `
+      const { tglAwal, tglAkhir } = getActiveDateRange();
+      tbody.innerHTML = filteredItems.map((it, i) => {
+        const spkDetailUrl = `/prj-csv/spk-detail?nopol=${encodeURIComponent(it.nopol || '')}&tglawal=${encodeURIComponent(tglAwal || '')}&tglakhir=${encodeURIComponent(tglAkhir || '')}`;
+        const spkCellHtml = it.spk && it.spk !== '-' && it.nopol && it.nopol !== '-'
+          ? `<a href="${escapeHtml(spkDetailUrl)}" target="_blank" onclick="event.preventDefault(); openSpkDetailWindow(this.href);" class="text-blue-700 hover:text-blue-900 hover:underline font-semibold inline-flex items-center gap-1" title="Buka Detail SPK ${escapeHtml(it.nopol)}">${escapeHtml(it.spk)}<i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-75"></i></a>`
+          : `<span class="text-slate-600">${escapeHtml(it.spk || '-')}</span>`;
+        return `
         <tr class="hover:bg-blue-50/50 transition">
           <td class="py-1.5 px-2.5 text-center text-slate-400 font-mono">${i + 1}</td>
           <td class="py-1.5 px-2.5 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(it.site)}</td>
@@ -427,13 +433,23 @@
           <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-emerald-700 whitespace-nowrap">${escapeHtml(it.selesai)}</td>
           <td class="py-1.5 px-2.5 whitespace-nowrap">${getStatusBadge(it.note_mekanik)}</td>
           <td class="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(it.service_name)}</td>
-          <td class="py-1.5 px-2.5 font-mono font-semibold text-blue-700 whitespace-nowrap">${escapeHtml(it.spk)}</td>
+          <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">${spkCellHtml}</td>
           <td class="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(it.nopol)}</td>
           <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.buka_spk)}</td>
           <td class="py-1.5 px-2.5 font-mono text-[10.5px] text-slate-600 whitespace-nowrap">${escapeHtml(it.close_spk)}</td>
           <td class="py-1.5 px-2.5 text-slate-600 max-w-[220px] truncate" title="${escapeHtml(it.notes)}">${escapeHtml(it.notes || '-')}</td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
+    }
+
+    function openSpkDetailWindow(url) {
+      const width = Math.min(1320, window.screen.availWidth - 80);
+      const height = Math.min(860, window.screen.availHeight - 80);
+      const left = Math.max(0, (window.screen.availWidth - width) / 2);
+      const top = Math.max(0, (window.screen.availHeight - height) / 2);
+      const win = window.open(url, '_blank', `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no`);
+      if (win) win.focus();
     }
 
     function exportToExcel() {
