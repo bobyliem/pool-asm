@@ -587,6 +587,43 @@ func extractImageMessage(msg *waProto.Message) *waProto.ImageMessage {
 }
 
 // isAllowedSelfMessage mengecek apakah pesan dari nomor bot sendiri diizinkan untuk diproses
+func isBotStoringReply(body string) bool {
+	s := strings.TrimSpace(body)
+	prefixes := []string{
+		"✅ *Data storing diterima*",
+		"⚠️ *Data storing terindikasi tidak lengkap",
+		"⚠️ *Laporan storing duplikat",
+		"📍 *Lokasi Maps diterima",
+		"❌ Database tidak terhubung",
+	}
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *WhatsAppBot) isAllowedSelfStoringMessage(chatJID types.JID, body, mapsURL string) bool {
+	targetGroup := GetTargetStoringGroup(b.dbCsv)
+	if targetGroup == "" || chatJID.String() != targetGroup {
+		return false
+	}
+	if isBotStoringReply(body) {
+		return false
+	}
+	if mapsURL != "" {
+		return true
+	}
+	if isStoringReport(body) {
+		return true
+	}
+	if body != "" && !strings.HasPrefix(strings.TrimSpace(body), "/") && ExtractGoogleMapsURL(body) != "" {
+		return true
+	}
+	return false
+}
+
 func isAllowedSelfMessage(body string) bool {
 	lower := strings.ToLower(strings.TrimSpace(body))
 	if strings.HasPrefix(lower, "/") {
@@ -668,8 +705,8 @@ func (b *WhatsAppBot) eventHandler(evt interface{}) {
 			return
 		}
 
-		// Abaikan pesan dari diri sendiri, KECUALI jika itu adalah slash command atau command bot (misal user mengetik /idgroup dari HP bot)
-		if v.Info.IsFromMe && !isAllowedSelfMessage(body) {
+		// Abaikan pesan dari diri sendiri, KECUALI command bot atau pesan/forward storing di grup storing resmi
+		if v.Info.IsFromMe && !isAllowedSelfMessage(body) && !b.isAllowedSelfStoringMessage(v.Info.Chat, body, mapsURL) {
 			return
 		}
 

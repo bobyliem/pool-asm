@@ -45,12 +45,12 @@ type StoringParseResult struct {
 }
 
 var (
-	reStoringHeader   = regexp.MustCompile(`(?i)\b(?:info|impo)\s+se?toring\b`)
+	reStoringHeader   = regexp.MustCompile(`(?i)\b(?:info|impo|inpo)\s+se?toring\b`)
 	reStoringPlateVal = regexp.MustCompile(`(?i)^([A-Z]{1,2})\s*(\d{1,4})\s*([A-Z]{1,3})?$`)
 	reStoringPlateIn  = regexp.MustCompile(`(?i)\b([A-Z]{1,2})\s*(\d{1,4})\s*([A-Z]{1,3})\b`)
 	reStoringDayPrefix = regexp.MustCompile(`(?i)^(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu|minggu)\s*,?\s*`)
 	reStoringDateDM   = regexp.MustCompile(`(?i)^(\d{1,2})\s*[.\s\-/]?\s*(jan(?:uari)?|feb(?:ruari)?|mar(?:et)?|apr(?:il)?|mei|may|jun(?:i)?|jul(?:i)?|agu(?:stus)?|aug|sep(?:tember)?|okt(?:ober)?|oct|nov(?:ember)?|des(?:ember)?|dec)(?:\s*[.\s\-/]?\s*(\d{2,4}))?\b`)
-	reStoringLokasi   = regexp.MustCompile(`(?i)\b(?:res\s*area|rest\s*area|km\s*\d+|tol|jl\.?|jalan|depan|simpang|gerbang|exit|spbu|pom|jembatan|terminal|pelabuhan|pasar|kec\.?|kecamatan|kab\.?|desa)\b`)
+	reStoringLokasi   = regexp.MustCompile(`(?i)\b(?:res\s*area|rest\s*area|km\s*\d+|tol|jln\.?|jl\.?|jalan|depan|simpang|gerbang|exit|spbu|pom|jembatan|terminal|pelabuhan|pasar|kec\.?|kecamatan|kab\.?|desa)\b`)
 	reStoringButuh    = regexp.MustCompile(`(?i)\b(?:dongkrak|ban|baut|baud|kunci|oli|selang|aki|accu|velg|pelek|kampas|per|bearing|laher|radiator|fanbelt|vanbelt|step|serep|pcs|biji|buah|set|perlengkapan|bongkar|mekanik)\b`)
 	reStoringVehClass = regexp.MustCompile(`(?i)^(?:cdd(?:\s*[a-z0-9]+)?|cde(?:\s*[a-z0-9]+)?|fuso|tronton|wingbox|dump\s*truck|engkel)$`)
 	reStoringPhoneSeq = regexp.MustCompile(`(?:\+?\d[\d\s\-]{9,}\d)`)
@@ -437,8 +437,8 @@ func matchStoringField(line string, current *StoringReport) (string, string, boo
 var (
 	reStoringNonAlphaNum  = regexp.MustCompile(`[^a-zA-Z0-9]+`)
 	reStoringBakPrefix    = regexp.MustCompile(`(?i)\b(?:no(?:mor)?|bak)\b`)
-	reStoringNeedHint     = regexp.MustCompile(`(?i)\b(?:di\s*perlukan|diperlukan|kebutuhan|keperluan|dibutuhkan|butuh)\b`)
-	reStoringNeedPrefix   = regexp.MustCompile(`(?i)^(?:yg|yang)?\s*(?:di\s*perlukan|diperlukan|kebutuhan|keperluan|dibutuhkan|butuh)\s*[:=\-]?\s*`)
+	reStoringNeedHint     = regexp.MustCompile(`(?i)\b(?:perlu\s*di\s*bawa|di\s*perlukan|diperlukan|kebutuhan|keperluan|dibutuhkan|butuh)\b`)
+	reStoringNeedPrefix   = regexp.MustCompile(`(?i)^(?:yg|yang)?\s*(?:perlu\s*di\s*bawa|di\s*perlukan|diperlukan|kebutuhan|keperluan|dibutuhkan|butuh)\s*[:=\-]?\s*`)
 )
 
 func trimStoringValue(s string) string {
@@ -867,6 +867,9 @@ func FormatStoringResult(res StoringParseResult, saveErr error) string {
 		sb.WriteString(fmt.Sprintf("🗺️ Maps: %s\n", r.Maps))
 	}
 	sb.WriteString(fmt.Sprintf("📷 Foto: %s", r.Foto))
+	if r.WaSender != "" {
+		sb.WriteString(fmt.Sprintf("\n📨 Sender: %s", r.WaSender))
+	}
 
 	return sb.String()
 }
@@ -932,7 +935,8 @@ func (b *WhatsAppBot) handleStoringReport(chatJID types.JID, msgID, senderKey, b
 	}
 
 	targetGroup := GetTargetStoringGroup(b.dbCsv)
-	if targetGroup != "" && chatJID.String() != targetGroup {
+	isPrivate := chatJID.Server != types.GroupServer
+	if !isPrivate && targetGroup != "" && chatJID.String() != targetGroup {
 		fmt.Printf("[WhatsApp Storing] Laporan diabaikan karena bukan dari grup storing resmi (Chat: %s, Target: %s)\n",
 			chatJID.String(), targetGroup)
 		return "", nil
@@ -981,7 +985,21 @@ func (b *WhatsAppBot) handleStoringReport(chatJID types.JID, msgID, senderKey, b
 		b.storingMsgMap.Store(msgID, entry)
 	}
 
-	return b.storingReplyIfAllowed(FormatStoringResult(res, nil)), entry
+	reply := b.storingReplyIfAllowed(FormatStoringResult(res, nil))
+	// Jika laporan berasal dari WA pribadi & berhasil disimpan, kirimkan juga konfirmasinya ke grup storing resmi
+	if isPrivate && reply != "" && targetGroup != "" {
+		if groupJID, parseErr := types.ParseJID(targetGroup); parseErr == nil {
+			groupReplyID := b.replyTextWithID(groupJID, reply)
+			if groupReplyID != "" {
+				b.storingMsgMap.Store(groupReplyID, entry)
+			}
+			fmt.Printf("[WhatsApp Storing] Konfirmasi laporan pribadi ID %d diteruskan ke grup %s\n", res.Report.ID, targetGroup)
+		} else {
+			fmt.Printf("[WhatsApp Storing] Gagal parse JID grup storing %q: %v\n", targetGroup, parseErr)
+		}
+	}
+
+	return reply, entry
 }
 
 // handleStoringLocation memproses Share Location / Share Live Location susulan untuk melengkapi kolom maps di storing_autowa jika masih kosong.
@@ -991,7 +1009,8 @@ func (b *WhatsAppBot) handleStoringLocation(chatJID types.JID, senderKey, quoted
 	}
 
 	targetGroup := GetTargetStoringGroup(b.dbCsv)
-	if targetGroup != "" && chatJID.String() != targetGroup {
+	isPrivate := chatJID.Server != types.GroupServer
+	if !isPrivate && targetGroup != "" && chatJID.String() != targetGroup {
 		return ""
 	}
 
@@ -1034,5 +1053,19 @@ func (b *WhatsAppBot) handleStoringLocation(chatJID types.JID, senderKey, quoted
 	if entry.Label != "" {
 		tag = fmt.Sprintf(" [%s]", entry.Label)
 	}
-	return b.storingReplyIfAllowed(fmt.Sprintf("📍 *Lokasi Maps diterima%s*\n🔗 %s", tag, mapsURL))
+	waSender := NormalizeWaSender(senderKey)
+	msg := fmt.Sprintf("📍 *Lokasi Maps diterima%s*\n🔗 %s", tag, mapsURL)
+	if waSender != "" {
+		msg += fmt.Sprintf("\n📨 Sender: %s", waSender)
+	}
+	reply := b.storingReplyIfAllowed(msg)
+	if isPrivate && reply != "" && targetGroup != "" {
+		if groupJID, parseErr := types.ParseJID(targetGroup); parseErr == nil {
+			b.replyTextWithID(groupJID, reply)
+			fmt.Printf("[WhatsApp Storing] Lokasi Maps pribadi ID %d diteruskan ke grup %s\n", entry.RecordID, targetGroup)
+		} else {
+			fmt.Printf("[WhatsApp Storing] Gagal parse JID grup storing %q: %v\n", targetGroup, parseErr)
+		}
+	}
+	return reply
 }

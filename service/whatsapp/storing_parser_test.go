@@ -540,6 +540,51 @@ Catatan tambahan tidak dikenal`
 			t.Errorf("kendala = %q, want 'ban belakang bocor | Catatan tambahan tidak dikenal'", rep.Kendala)
 		}
 	})
+
+	t.Run("InpoStoringAndJlnAndPerluDibawa", func(t *testing.T) {
+		msg := `inpo storing 
+Unit cdd
+Rabu 31 Desember 2026
+Unit canter
+Unit Albert
+Nama : Ahmad Mulyadih 
+No tlpn: 085659428477
+Nopol: B 9097 JYV
+Odo meter: 84689
+Isi/kosong: isian
+Kendala:  ban belakang sebelah kiri bagianndalam meledak...
+Yang perlu di bawa peralatan bongkar ban SMA ban
+Posisi : jln.pontang dekat kawasan industri`
+		refTime := time.Date(2026, 12, 31, 10, 30, 0, 0, time.Local)
+		res := whatsapp.ParseStoringWA(msg, false, &refTime)
+		if len(res.MissingFields) != 0 {
+			t.Fatalf("expected no missing fields, got: %v", res.MissingFields)
+		}
+		if res.Report.Nopol != "B 9097 JYV" {
+			t.Errorf("nopol = %q, want 'B 9097 JYV'", res.Report.Nopol)
+		}
+		if res.Report.Hp != "085659428477" {
+			t.Errorf("hp = %q, want '085659428477'", res.Report.Hp)
+		}
+		if res.Report.Nama != "Ahmad Mulyadih" {
+			t.Errorf("nama = %q, want 'Ahmad Mulyadih'", res.Report.Nama)
+		}
+		if res.Report.Odometer != "84689" {
+			t.Errorf("odometer = %q, want '84689'", res.Report.Odometer)
+		}
+		if res.Report.Muatan != "Isi" {
+			t.Errorf("muatan = %q, want 'Isi'", res.Report.Muatan)
+		}
+		if res.Report.Tgl == nil || res.Report.Tgl.Format("2006-01-02") != "2026-12-31" {
+			t.Errorf("tgl = %v, want 2026-12-31", res.Report.Tgl)
+		}
+		if !strings.Contains(strings.ToLower(res.Report.Lokasi), "pontang") {
+			t.Errorf("lokasi = %q, want contains 'pontang'", res.Report.Lokasi)
+		}
+		if !strings.Contains(strings.ToLower(res.Report.Kebutuhan), "peralatan bongkar ban") {
+			t.Errorf("kebutuhan = %q, want contains 'peralatan bongkar ban'", res.Report.Kebutuhan)
+		}
+	})
 }
 
 func TestFormatStoringResultCaptions(t *testing.T) {
@@ -549,12 +594,16 @@ func TestFormatStoringResultCaptions(t *testing.T) {
 	okRes := whatsapp.ParseStoringWA(`INFO STORING
 nopol: B 9725 jyu
 no hp: 089681813138`, false, &refTime)
+	okRes.Report.WaSender = "081234567890"
 	if len(okRes.MissingFields) != 0 {
 		t.Fatalf("expected no missing fields with nopol+hp only, got: %v", okRes.MissingFields)
 	}
 	okMsg := whatsapp.FormatStoringResult(okRes, nil)
 	if !strings.Contains(okMsg, "Data storing diterima") {
 		t.Errorf("expected 'Data storing diterima', got:\n%s", okMsg)
+	}
+	if !strings.Contains(okMsg, "Sender: 081234567890") {
+		t.Errorf("expected 'Sender: 081234567890', got:\n%s", okMsg)
 	}
 
 	// Valid minimal report: hanya nobak dan no hp -> "Data storing diterima"
