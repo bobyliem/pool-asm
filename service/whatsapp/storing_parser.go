@@ -45,7 +45,10 @@ type StoringParseResult struct {
 }
 
 var (
-	reStoringHeader   = regexp.MustCompile(`(?i)\b(?:info|impo|inpo)\s+se?toring\b`)
+	reStoringHeader        = regexp.MustCompile(`(?i)\b(?:info|impo|inpo)\s+se?toring\b`)
+	reStoringSeparator     = regexp.MustCompile(`^[=\-_*~]{3,}$`)
+	reStoringTemplateTitle = regexp.MustCompile(`(?i)^data\s+storing\s+(?:diterima|terindikasi\s+tidak\s+lengkap)\b.*$`)
+	reStoringNamaWithPhone = regexp.MustCompile(`^(.*?)\s*\(\s*(\+?\d[\d\s\-]{8,}\d)\s*\)\s*$`)
 	reStoringPlateVal = regexp.MustCompile(`(?i)^([A-Z]{1,2})\s*(\d{1,4})\s*([A-Z]{1,3})?$`)
 	reStoringPlateIn  = regexp.MustCompile(`(?i)\b([A-Z]{1,2})\s*(\d{1,4})\s*([A-Z]{1,3})\b`)
 	reStoringDayPrefix = regexp.MustCompile(`(?i)^(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu|minggu)\s*,?\s*`)
@@ -139,16 +142,51 @@ func ParseStoringWA(rawText string, hasPhoto bool, waTimestamp *time.Time) Stori
 	var parsedDate *time.Time
 	lastField := ""
 
+	var expandedLines []string
 	for _, rawLine := range rawLines {
-		line := strings.TrimSpace(rawLine)
-		if line == "" {
+		trimmed := strings.TrimSpace(rawLine)
+		if trimmed == "" {
 			continue
 		}
-		// Bersihkan formatting WA (*bold*, ~coret~) dan simbol awal baris
-		line = strings.NewReplacer("*", "", "~", "").Replace(line)
-		line = strings.Trim(stripLeadingSymbols(line), "_ ")
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		// Bersihkan formatting WA (*bold*, ~coret~), emoji, dan simbol awal baris
+		cleanedLine := strings.NewReplacer("*", "", "~", "").Replace(trimmed)
+		cleanedLine = strings.TrimSpace(stripLeadingSymbols(cleanedLine))
+		if reStoringSeparator.MatchString(cleanedLine) {
+			continue
+		}
+		cleanedLine = stripLeadingEmojiAndSymbols(cleanedLine)
+		if cleanedLine == "" || strings.HasPrefix(cleanedLine, "#") {
+			continue
+		}
+		// Jika baris menggabungkan beberapa field dengan '|' (contoh: "Unit: GIGA | Nopol: B 9569 FYZ"), pecah per field.
+		if strings.Contains(cleanedLine, "|") {
+			parts := strings.Split(cleanedLine, "|")
+			if len(parts) > 1 {
+				allLabeled := true
+				cleanedParts := make([]string, 0, len(parts))
+				for _, p := range parts {
+					cp := stripLeadingEmojiAndSymbols(p)
+					if cp == "" {
+						continue
+					}
+					if _, _, ok := matchStoringField(cp, &report); !ok {
+						allLabeled = false
+						break
+					}
+					cleanedParts = append(cleanedParts, cp)
+				}
+				if allLabeled && len(cleanedParts) > 1 {
+					expandedLines = append(expandedLines, cleanedParts...)
+					continue
+				}
+			}
+		}
+		expandedLines = append(expandedLines, cleanedLine)
+	}
+
+	for _, line := range expandedLines {
+		if reStoringTemplateTitle.MatchString(line) || reStoringSeparator.MatchString(line) {
+			lastField = ""
 			continue
 		}
 
@@ -201,7 +239,16 @@ func ParseStoringWA(rawText string, hasPhoto bool, waTimestamp *time.Time) Stori
 					report.Planner = v
 				}
 			case "nama":
-				if v := normalizeTitleCase(val); v != "" {
+				namePart := val
+				if mp := reStoringNamaWithPhone.FindStringSubmatch(val); mp != nil {
+					namePart = strings.TrimSpace(mp[1])
+					if report.Hp == "" {
+						if ph := normalizeStoringPhone(mp[2]); ph != "" {
+							report.Hp = ph
+						}
+					}
+				}
+				if v := normalizeTitleCase(namePart); v != "" {
 					report.Nama = v
 				}
 			case "hp":
@@ -258,6 +305,18 @@ func ParseStoringWA(rawText string, hasPhoto bool, waTimestamp *time.Time) Stori
 				if v := collapseSpaces(val); v != "" {
 					report.Lokasi = v
 				}
+			case "foto":
+				// Hanya update jika tidak ada foto lampiran baru pada pesan ini
+				if !hasPhoto {
+					lv := strings.ToLower(strings.TrimSpace(val))
+					if strings.HasPrefix(lv, "ada") || strings.HasPrefix(lv, "ya") {
+						report.Foto = "Ada"
+					} else if strings.HasPrefix(lv, "tidak") || strings.HasPrefix(lv, "tdk") || strings.HasPrefix(lv, "no") {
+						report.Foto = "Tidak"
+					}
+				}
+			case "sender":
+				// Baris metadata Sender dari template balasan bot diabaikan (tidak masuk ke kendala)
 			}
 			continue
 		}
@@ -382,8 +441,8 @@ type storingLabelRule struct {
 
 var storingLabelRules = []storingLabelRule{
 	{field: "tgl", pattern: regexp.MustCompile(`(?i)^(?:tanggal|tgl)\b[.\s]*[:=;\-]?\s*(.*)$`)},
-	{field: "unit", pattern: regexp.MustCompile(`(?i)^(?:typ(?:e)?\s+unit|tipe\s+unit|unit)\b[.\s]*[:=;\-]?\s*(.*)$`)},
-	{field: "planner", pattern: regexp.MustCompile(`(?i)^(?:pl[ae]n+er)\b[.\s]*[:=;\-]?\s*(.*)$`)},
+	{field: "unit", pattern: regexp.MustCompile(`(?i)^(?:typ(?:e)?\s+unit|tipe\s+unit|jenis\s+unit|unit)\b[.\s]*[:=;\-]?\s*(.*)$`)},
+	{field: "planner", pattern: regexp.MustCompile(`(?i)^(?:nama\s+)?(?:pl[ae]n+er)\b[.\s]*[:=;\-]?\s*(.*)$`)},
 	{field: "nama", pattern: regexp.MustCompile(`(?i)^(?:nama\s*(?:sopir|supir|driver)|sopir|supir|driver|nama)\b[.\s]*[:=;\-]?\s*(.*)$`)},
 	{field: "hp", pattern: regexp.MustCompile(`(?i)^(?:no\.?\s*(?:hp|tlp|tlpn|telp|telepon|telfon|wa)|hp|tlp|tlpn|telp|telepon|telfon)(?:\s*(?:sopir|supir|driver))?\b[.\s]*[:=;\-]?\s*(.*)$`)},
 	{field: "nopol_or_bak", pattern: regexp.MustCompile(`(?i)^(?:no\.?\s*pol(?:isi)?|nopol)\s*\/\s*(?:no(?:mor)?\.?\s*bak|nobak)\b[.\s]*[:=;\-]?\s*(.*)$`)},
@@ -392,8 +451,10 @@ var storingLabelRules = []storingLabelRule{
 	{field: "odometer", pattern: regexp.MustCompile(`(?i)^(?:odo\s*(?:meter|mtr)|odometer|odo)\b[.\s]*[:=;\-]?\s*(.*)$`)},
 	{field: "muatan", pattern: regexp.MustCompile(`(?i)^(?:kosong[,/\-\s]*isi|isi[,/\-\s]*kosong|status\s+muatan|muatan)\b[.\s]*[:=;\-]?\s*(.*)$`)},
 	{field: "kendala", pattern: regexp.MustCompile(`(?i)^(?:kendala|keluhan|masalah|kerusakan|trouble|storing)\b[.\s]*[:=;\-]?\s*(.*)$`)},
-	{field: "kebutuhan", pattern: regexp.MustCompile(`(?i)^(?:kebutuhan|keperluan|dibutuhkan|butuh|permintaan|request)\b[.\s]*[:=;\-]?\s*(.*)$`)},
+	{field: "kebutuhan", pattern: regexp.MustCompile(`(?i)^(?:kebutuhan|keperluan|dibutuhkan|butuh|permintaan|request|(?:(?:yang|yg)\s+)?perlu\s*di\s*bawa)\b[.\s]*[:=;\-]?\s*(.*)$`)},
 	{field: "lokasi", pattern: regexp.MustCompile(`(?i)^(?:lokasi|alamat|tempat)\b[.\s]*[:=;\-]?\s*(.*)$`)},
+	{field: "foto", pattern: regexp.MustCompile(`(?i)^(?:foto)\b[.\s]*[:=;\-]?\s*(.*)$`)},
+	{field: "sender", pattern: regexp.MustCompile(`(?i)^(?:wa\s*sender|sender|pengirim)\b[.\s]*[:=;\-]?\s*(.*)$`)},
 }
 
 var (
@@ -441,9 +502,16 @@ var (
 	reStoringNeedPrefix   = regexp.MustCompile(`(?i)^(?:yg|yang)?\s*(?:perlu\s*di\s*bawa|di\s*perlukan|diperlukan|kebutuhan|keperluan|dibutuhkan|butuh)\s*[:=\-]?\s*`)
 )
 
+func stripLeadingEmojiAndSymbols(s string) string {
+	cleaned := cleanInvisibleChars(s)
+	return strings.TrimLeftFunc(cleaned, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '#'
+	})
+}
+
 func trimStoringValue(s string) string {
 	s = strings.TrimSpace(s)
-	s = strings.TrimLeft(s, ":=;* ")
+	s = strings.TrimLeft(s, ":=;*/ ")
 	s = strings.TrimRight(s, ":=; ")
 	return strings.TrimSpace(s)
 }
@@ -987,13 +1055,17 @@ func (b *WhatsAppBot) handleStoringReport(chatJID types.JID, msgID, senderKey, b
 
 	reply := b.storingReplyIfAllowed(FormatStoringResult(res, nil))
 	// Jika laporan berasal dari WA pribadi & berhasil disimpan, kirimkan juga konfirmasinya ke grup storing resmi
-	if isPrivate && reply != "" && targetGroup != "" {
-		if groupJID, parseErr := types.ParseJID(targetGroup); parseErr == nil {
+	if isPrivate && reply != "" {
+		if targetGroup == "" {
+			fmt.Printf("[WhatsApp Storing] Laporan pribadi ID %d tidak diteruskan karena wa_storing_group_id kosong di wa_config\n", res.Report.ID)
+		} else if groupJID, parseErr := types.ParseJID(targetGroup); parseErr == nil {
 			groupReplyID := b.replyTextWithID(groupJID, reply)
 			if groupReplyID != "" {
 				b.storingMsgMap.Store(groupReplyID, entry)
+				fmt.Printf("[WhatsApp Storing] Konfirmasi laporan pribadi ID %d diteruskan ke grup %s (msgID=%s)\n", res.Report.ID, targetGroup, groupReplyID)
+			} else {
+				fmt.Printf("[WhatsApp Storing] Gagal meneruskan konfirmasi laporan pribadi ID %d ke grup %s (replyTextWithID kosong)\n", res.Report.ID, targetGroup)
 			}
-			fmt.Printf("[WhatsApp Storing] Konfirmasi laporan pribadi ID %d diteruskan ke grup %s\n", res.Report.ID, targetGroup)
 		} else {
 			fmt.Printf("[WhatsApp Storing] Gagal parse JID grup storing %q: %v\n", targetGroup, parseErr)
 		}

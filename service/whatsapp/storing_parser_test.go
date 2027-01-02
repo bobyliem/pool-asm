@@ -585,6 +585,113 @@ Posisi : jln.pontang dekat kawasan industri`
 			t.Errorf("kebutuhan = %q, want contains 'peralatan bongkar ban'", res.Report.Kebutuhan)
 		}
 	})
+
+	t.Run("BotReplyTemplateFormat", func(t *testing.T) {
+		msg := `✅ Data storing diterima
+==============================
+📅 Tgl: 02/01/2027
+🚛 Unit: GIGA CILEGON | Nopol: B 9569 FYZ
+🔢 No Bak: 2482
+⏱️ Odometer: 59106
+👤 Sopir: Robby Iswara (089530025750)
+📋 Planner: P @hedy Roseno Pengurus Asm
+📦 Muatan: Kosong
+🔧 Kendala: /: mobil mati
+📍 Lokasi: pol kds
+📷 Foto: Tidak
+📨 Sender: 089530025750`
+		refTime := time.Date(2027, 1, 2, 10, 15, 0, 0, time.Local)
+		res := whatsapp.ParseStoringWA(msg, false, &refTime)
+		if len(res.MissingFields) != 0 {
+			t.Fatalf("expected no missing fields, got: %v", res.MissingFields)
+		}
+		if res.Report.Tgl == nil || res.Report.Tgl.Format("2006-01-02") != "2027-01-02" {
+			t.Errorf("tgl = %v, want 2027-01-02", res.Report.Tgl)
+		}
+		if res.Report.Unit != "GIGA CILEGON" {
+			t.Errorf("unit = %q, want 'GIGA CILEGON'", res.Report.Unit)
+		}
+		if res.Report.Nopol != "B 9569 FYZ" {
+			t.Errorf("nopol = %q, want 'B 9569 FYZ'", res.Report.Nopol)
+		}
+		if res.Report.Nobak != "2482" {
+			t.Errorf("nobak = %q, want '2482'", res.Report.Nobak)
+		}
+		if res.Report.Odometer != "59106" {
+			t.Errorf("odometer = %q, want '59106'", res.Report.Odometer)
+		}
+		if res.Report.Nama != "Robby Iswara" {
+			t.Errorf("nama = %q, want 'Robby Iswara'", res.Report.Nama)
+		}
+		if res.Report.Hp != "089530025750" {
+			t.Errorf("hp = %q, want '089530025750'", res.Report.Hp)
+		}
+		if res.Report.Muatan != "Kosong" {
+			t.Errorf("muatan = %q, want 'Kosong'", res.Report.Muatan)
+		}
+		if res.Report.Kendala != "mobil mati" {
+			t.Errorf("kendala = %q, want 'mobil mati'", res.Report.Kendala)
+		}
+		if res.Report.Lokasi != "pol kds" {
+			t.Errorf("lokasi = %q, want 'pol kds'", res.Report.Lokasi)
+		}
+		if res.Report.Foto != "Tidak" {
+			t.Errorf("foto = %q, want 'Tidak'", res.Report.Foto)
+		}
+	})
+
+	t.Run("InpoStoringJenisUnitNamaPlannerPerluDibawa", func(t *testing.T) {
+		msg := `INPO STORING*
+Tanggal : 2 Januari 2027
+No polisi : B9875 jyu
+Jenis unit :canter
+Nama planner : Hedi
+Nama sopir : PAHRU
+No HP :085624426486
+Kendala : master kopling bawah
+Odometer : 69331
+Isi/kosong : isi
+Perlu di bawa : master kopling bawah 
+Lokasi : MBI`
+		refTime := time.Date(2027, 1, 2, 10, 18, 0, 0, time.Local)
+		res := whatsapp.ParseStoringWA(msg, false, &refTime)
+		if len(res.MissingFields) != 0 {
+			t.Fatalf("expected no missing fields, got: %v", res.MissingFields)
+		}
+		if res.Report.Tgl == nil || res.Report.Tgl.Format("2006-01-02") != "2027-01-02" {
+			t.Errorf("tgl = %v, want 2027-01-02", res.Report.Tgl)
+		}
+		if res.Report.Nopol != "B 9875 JYU" {
+			t.Errorf("nopol = %q, want 'B 9875 JYU'", res.Report.Nopol)
+		}
+		if res.Report.Unit != "CANTER" {
+			t.Errorf("unit = %q, want 'CANTER'", res.Report.Unit)
+		}
+		if res.Report.Planner != "Hedi" {
+			t.Errorf("planner = %q, want 'Hedi'", res.Report.Planner)
+		}
+		if res.Report.Nama != "Pahru" {
+			t.Errorf("nama = %q, want 'Pahru'", res.Report.Nama)
+		}
+		if res.Report.Hp != "085624426486" {
+			t.Errorf("hp = %q, want '085624426486'", res.Report.Hp)
+		}
+		if res.Report.Kendala != "master kopling bawah" {
+			t.Errorf("kendala = %q, want 'master kopling bawah'", res.Report.Kendala)
+		}
+		if res.Report.Odometer != "69331" {
+			t.Errorf("odometer = %q, want '69331'", res.Report.Odometer)
+		}
+		if res.Report.Muatan != "Isi" {
+			t.Errorf("muatan = %q, want 'Isi'", res.Report.Muatan)
+		}
+		if res.Report.Kebutuhan != "master kopling bawah" {
+			t.Errorf("kebutuhan = %q, want 'master kopling bawah'", res.Report.Kebutuhan)
+		}
+		if res.Report.Lokasi != "MBI" {
+			t.Errorf("lokasi = %q, want 'MBI'", res.Report.Lokasi)
+		}
+	})
 }
 
 func TestFormatStoringResultCaptions(t *testing.T) {
