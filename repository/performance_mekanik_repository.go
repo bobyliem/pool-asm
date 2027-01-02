@@ -208,7 +208,11 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 			LEFT JOIN workshop.users u ON sod.mechanicId = u.id
 			LEFT JOIN workshop.services s ON sod.serviceId = s.id
 			WHERE so.deletedAt IS NULL AND sod.deletedAt IS NULL AND so.status_value <> 'Canceled'
-				AND (DATE(sod.startedAt) BETWEEN ? AND ? OR sod.finishedAt IS NULL)
+				AND (
+					DATE(sod.startedAt) BETWEEN ? AND ?
+					OR (DATE(sod.finishedAt) IS NULL AND DATE(sod.startedAt) <= ?)
+					OR DATE(sod.finishedAt) BETWEEN ? AND ?
+				)
 		) AS dt
 		WHERE 1
 			AND (? = '' OR ? = 'ALL' OR dt.site = ?)
@@ -217,7 +221,7 @@ func (r *performanceMekanikRepository) GetDetail(site, mekanik, tglAwal, tglAkhi
 		ORDER BY dt.mulai DESC
 	`
 
-	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, site, site, site, mekanik, mekanik, mekanik).Scan(&items).Error; err != nil {
+	if err := r.dbHo.Raw(query, tglAwal, tglAkhir, tglAwal, tglAwal, tglAkhir, site, site, site, mekanik, mekanik, mekanik).Scan(&items).Error; err != nil {
 		return nil, err
 	}
 	return items, nil
