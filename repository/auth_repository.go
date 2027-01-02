@@ -164,6 +164,22 @@ func (r *authRepository) seedDefaultMenus() {
 		}
 	}
 
+	// 2c. Pastikan submenu Warehouse (Stock Card & Summary Stock) tersedia di tabel menu
+	if whMm.ID > 0 {
+		whMenus := []models.Menu{
+			{MmID: whMm.ID, Nama: "Stock Card", Url: "/prj-csv/warehouse/stock-card", Icon: "fa-clipboard-list", Urut: "2", Aktif: 1},
+			{MmID: whMm.ID, Nama: "Summary Stock", Url: "/prj-csv/warehouse/summary-stock", Icon: "fa-boxes-packing", Urut: "3", Aktif: 1},
+		}
+		for _, wm := range whMenus {
+			var existing models.Menu
+			if err := r.db.Where("mm_id = ? AND UPPER(nama) = ?", whMm.ID, strings.ToUpper(wm.Nama)).First(&existing).Error; err != nil {
+				now := time.Now()
+				wm.Created = &now
+				_ = r.db.Create(&wm).Error
+			}
+		}
+	}
+
 	// 2d. Pastikan submenu Performance Mekanik tersedia di SPK HARIAN (mm_id = 2)
 	{
 		perfMenu := models.Menu{

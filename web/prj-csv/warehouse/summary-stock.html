@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Summary Stock - Warehouse ASM</title>
+  <link rel="icon" type="image/png" href="/web/images/logo-sar.png">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <!-- Flatpickr Datepicker (format UI 31-Dec-2026) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <!-- SheetJS untuk Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Modul Komponen Header & Sidebar -->
+  <script src="/web/components/header.js?v=24" defer></script>
+  <script src="/web/components/sidebar.js?v=26" defer></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .flatpickr-input[readonly] { background-color: #ffffff; cursor: pointer; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans flex flex-col h-screen overflow-hidden">
+
+  <!-- MODUL HEADER -->
+  <app-header app-title="Sampurna Workshop (CSV)" user-name="admin"></app-header>
+
+  <!-- BODY CONTENT -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- MODUL NAVIGATION SIDEBAR -->
+    <app-sidebar active-menu="Summary Stock"></app-sidebar>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 p-4 sm:p-5 overflow-y-auto bg-slate-100 flex flex-col space-y-3">
+
+      <!-- TOP HEADER & BREADCRUMB -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-xs shrink-0">
+        <div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-500 mb-0.5">
+            <span>Warehouse</span>
+            <i class="fa-solid fa-chevron-right text-[9px]"></i>
+            <span class="text-blue-600 font-semibold">Summary Stock</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-boxes-packing text-blue-600"></i>
+              Warehouse Summary Stock
+            </h1>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200 font-mono">
+              whs_stockcard
+            </span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 self-end md:self-auto">
+          <div class="text-right mr-2">
+            <p class="text-[10px] text-slate-400 font-medium leading-tight">Terakhir Diperbarui</p>
+            <p id="lastUpdateText" class="text-xs font-semibold text-slate-700 leading-tight">-</p>
+          </div>
+          <a href="/prj-csv/warehouse/stock-card" class="inline-flex items-center px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 transition shadow-xs gap-1.5">
+            <i class="fa-solid fa-clipboard-list text-blue-600"></i>
+            Stock Card
+          </a>
+          <button onclick="exportToExcel()" class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-xs gap-1.5 cursor-pointer">
+            <i class="fa-solid fa-file-excel"></i>
+            Export Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- FILTER PANEL -->
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs shrink-0">
+        <form id="filterForm" onsubmit="event.preventDefault(); loadSummaryStock();" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 text-xs items-end">
+
+          <!-- 1. Area (Site) -->
+          <div class="lg:col-span-4 space-y-1">
+            <label for="areaFilter" class="block font-bold text-slate-600 uppercase tracking-tight text-[11px]">Area (Site)</label>
+            <select id="areaFilter" onchange="loadSummaryStock()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium cursor-pointer">
+              <option value="ALL">Semua Area (ALL)</option>
+            </select>
+          </div>
+
+          <!-- 2. Tgl Awal -->
+          <div class="lg:col-span-3 space-y-1">
+            <label for="tglAwal" class="block font-bold text-slate-600 uppercase tracking-tight text-[11px]">Tgl Awal</label>
+            <div class="relative">
+              <i class="fa-regular fa-calendar absolute left-2.5 top-2 text-slate-400 text-xs pointer-events-none z-10"></i>
+              <input type="text" id="tglAwal" placeholder="31-Dec-2026"
+                class="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium" />
+            </div>
+          </div>
+
+          <!-- 3. Tgl Akhir -->
+          <div class="lg:col-span-3 space-y-1">
+            <label for="tglAkhir" class="block font-bold text-slate-600 uppercase tracking-tight text-[11px]">Tgl Akhir</label>
+            <div class="relative">
+              <i class="fa-regular fa-calendar absolute left-2.5 top-2 text-slate-400 text-xs pointer-events-none z-10"></i>
+              <input type="text" id="tglAkhir" placeholder="31-Dec-2026"
+                class="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium" />
+            </div>
+          </div>
+
+          <!-- 4. Submit Button -->
+          <div class="lg:col-span-2">
+            <button type="submit" id="btnLoad" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer">
+              <i id="loadIcon" class="fa-solid fa-magnifying-glass"></i>
+              <span>Tampilkan</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 4 KPI CARDS RUPIAH SEBELUM DATAROW -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
+        <!-- Card 1: Total Stok Awal (Rp) -->
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Stok Awal (Rp)</p>
+            <p id="cardStokAwalRp" class="text-lg font-extrabold text-slate-800 font-mono mt-1 truncate">Rp 0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-warehouse text-base"></i>
+          </div>
+        </div>
+
+        <!-- Card 2: Total In (Rp) -->
+        <div class="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-xs flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Total In (Rp)</p>
+            <p id="cardTotalInRp" class="text-lg font-extrabold text-emerald-700 font-mono mt-1 truncate">Rp 0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-arrow-trend-up text-base"></i>
+          </div>
+        </div>
+
+        <!-- Card 3: Total Out (Rp) -->
+        <div class="bg-white p-3.5 rounded-xl border border-rose-200 shadow-xs flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Total Out (Rp)</p>
+            <p id="cardTotalOutRp" class="text-lg font-extrabold text-rose-700 font-mono mt-1 truncate">Rp 0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-arrow-trend-down text-base"></i>
+          </div>
+        </div>
+
+        <!-- Card 4: Total Stok Akhir (Rp) -->
+        <div class="bg-white p-3.5 rounded-xl border border-blue-200 shadow-xs flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Total Stok Akhir (Rp)</p>
+            <p id="cardStokAkhirRp" class="text-lg font-extrabold text-blue-700 font-mono mt-1 truncate">Rp 0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-sack-dollar text-base"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- DATA TABLE CARD -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-xs flex-1 flex flex-col min-h-[360px] overflow-hidden">
+        <!-- Table Toolbar -->
+        <div class="px-4 py-2.5 border-b border-slate-200 flex flex-col md:flex-row md:items-center md:justify-between gap-2 bg-slate-50/70 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span class="font-bold text-slate-800">Daftar Summary Stock</span>
+            <span class="text-[11px] text-slate-500">
+              Menampilkan <strong id="displayedRange">0</strong> dari <strong id="filteredCount">0</strong> item
+              (<strong id="totalCount">0</strong> total)
+            </span>
+            <span id="missingPriceBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold"></span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative w-full sm:w-64">
+              <i class="fa-solid fa-search absolute left-2.5 top-2 text-slate-400 text-xs"></i>
+              <input type="text" id="localSearch" oninput="applyLocalFilter()"
+                placeholder="Cari SKU, nama produk, site..."
+                class="w-full pl-8 pr-3 py-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500 focus:outline-none" />
+            </div>
+            <select id="pageSizeSelect" onchange="changePageSize()" class="px-2 py-1 border border-slate-300 rounded-lg text-xs bg-white cursor-pointer">
+              <option value="100" selected>100 / hal</option>
+              <option value="250">250 / hal</option>
+              <option value="500">500 / hal</option>
+              <option value="ALL">Semua</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Table Wrapper -->
+        <div class="overflow-auto flex-1">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead class="sticky top-0 z-10 bg-slate-100 text-slate-700 border-b border-slate-300 uppercase text-[11px] font-bold tracking-wider">
+              <tr>
+                <th class="py-2.5 px-3 text-center w-12 border-r border-slate-200">No</th>
+                <th class="py-2.5 px-3 whitespace-nowrap border-r border-slate-200">Tgl Awal</th>
+                <th class="py-2.5 px-3 whitespace-nowrap border-r border-slate-200">Tgl Akhir</th>
+                <th class="py-2.5 px-3 whitespace-nowrap border-r border-slate-200">Site</th>
+                <th class="py-2.5 px-3 whitespace-nowrap border-r border-slate-200">SKU</th>
+                <th class="py-2.5 px-3 min-w-[240px] border-r border-slate-200">Nama Produk</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-200">Stok Awal</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-200 text-emerald-700">Stok In</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-200 text-rose-700">Stok Out</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap text-blue-700">Stok Akhir</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-100">
+              <tr>
+                <td colspan="10" class="text-center py-14 text-slate-400">
+                  <i class="fa-solid fa-spinner fa-spin text-2xl text-blue-500 mb-2"></i>
+                  <p class="text-sm font-medium">Memuat data Summary Stock...</p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div id="paginationBar" class="px-4 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600 shrink-0">
+          <span id="pageInfo">Halaman 1 / 1</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btnPrevPage" onclick="prevPage()" class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">
+              <i class="fa-solid fa-chevron-left"></i> Prev
+            </button>
+            <button type="button" id="btnNextPage" onclick="nextPage()" class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">
+              Next <i class="fa-solid fa-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    let fpStart = null;
+    let fpEnd = null;
+    let rawData = [];
+    let filteredData = [];
+    let currentPage = 1;
+    let pageSize = 100;
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      const params = new URLSearchParams(window.location.search);
+      const now = new Date();
+      const defaultStart = toYmd(new Date(now.getFullYear(), now.getMonth(), 1));
+      const defaultEnd = toYmd(now);
+
+      fpStart = flatpickr("#tglAwal", {
+        dateFormat: "Y-m-d",
+        altInput: true,
+        altFormat: "d-M-Y",
+        allowInput: false,
+        defaultDate: params.get("tgl_awal") || defaultStart
+      });
+
+      fpEnd = flatpickr("#tglAkhir", {
+        dateFormat: "Y-m-d",
+        altInput: true,
+        altFormat: "d-M-Y",
+        allowInput: false,
+        defaultDate: params.get("tgl_akhir") || defaultEnd
+      });
+
+      await loadSites(params.get("area"));
+      await loadSummaryStock();
+    });
+
+    function toYmd(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    async function loadSites(preferredArea) {
+      const sel = document.getElementById("areaFilter");
+      try {
+        const res = await fetch("/api/v1/csv/warehouse/sites");
+        const json = await res.json();
+        if (json.status !== "success") throw new Error(json.message || "Gagal memuat site");
+
+        const sites = json.data || [];
+        let html = '<option value="ALL">Semua Area (ALL)</option>';
+        sites.forEach(s => {
+          const selected = (preferredArea && s === preferredArea) ? "selected" : "";
+          html += `<option value="${escapeHtml(s)}" ${selected}>${escapeHtml(s)}</option>`;
+        });
+        sel.innerHTML = html;
+
+        if (!preferredArea && sites.includes("Cicangkal")) {
+          sel.value = "Cicangkal";
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function loadSummaryStock() {
+      const area = document.getElementById("areaFilter").value || "ALL";
+      const tglAwal = document.getElementById("tglAwal").value.trim();
+      const tglAkhir = document.getElementById("tglAkhir").value.trim();
+
+      const loadIcon = document.getElementById("loadIcon");
+      const tbody = document.getElementById("tableBody");
+      if (loadIcon) loadIcon.className = "fa-solid fa-spinner fa-spin";
+
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="10" class="text-center py-14 text-slate-400">
+            <i class="fa-solid fa-spinner fa-spin text-2xl text-blue-500 mb-2"></i>
+            <p class="text-sm font-medium">Memuat data Summary Stock...</p>
+          </td>
+        </tr>
+      `;
+
+      try {
+        const url = `/api/v1/csv/warehouse/summary-stock?area=${encodeURIComponent(area)}&tgl_awal=${encodeURIComponent(tglAwal)}&tgl_akhir=${encodeURIComponent(tglAkhir)}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        if (!res.ok || json.status !== "success") {
+          throw new Error(json.message || "Gagal memuat data Summary Stock");
+        }
+
+        rawData = json.data || [];
+        document.getElementById("lastUpdateText").innerText = json.last_update || "-";
+
+        updateSummaryCards(json.summary || {});
+        applyLocalFilter();
+      } catch (err) {
+        console.error(err);
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="10" class="text-center py-12 text-rose-600 bg-rose-50/40">
+              <i class="fa-solid fa-triangle-exclamation text-2xl mb-2"></i>
+              <p class="text-sm font-semibold">${escapeHtml(err.message)}</p>
+            </td>
+          </tr>
+        `;
+      } finally {
+        if (loadIcon) loadIcon.className = "fa-solid fa-magnifying-glass";
+      }
+    }
+
+    function updateSummaryCards(summary) {
+      const elAwal = document.getElementById("cardStokAwalRp");
+      const elIn = document.getElementById("cardTotalInRp");
+      const elOut = document.getElementById("cardTotalOutRp");
+      const elAkhir = document.getElementById("cardStokAkhirRp");
+
+      const fmtAwal = formatRupiah(summary.total_stok_awal_rp);
+      const fmtIn = formatRupiah(summary.total_in_rp);
+      const fmtOut = formatRupiah(summary.total_out_rp);
+      const fmtAkhir = formatRupiah(summary.total_stok_akhir_rp);
+
+      elAwal.innerText = fmtAwal;
+      elAwal.title = fmtAwal;
+      elIn.innerText = fmtIn;
+      elIn.title = fmtIn;
+      elOut.innerText = fmtOut;
+      elOut.title = fmtOut;
+      elAkhir.innerText = fmtAkhir;
+      elAkhir.title = fmtAkhir;
+
+      const missingBadge = document.getElementById("missingPriceBadge");
+      if (summary.missing_price_count > 0) {
+        missingBadge.innerText = `${summary.missing_price_count.toLocaleString("id-ID")} SKU harga 0 / belum terdaftar`;
+        missingBadge.classList.remove("hidden");
+      } else {
+        missingBadge.classList.add("hidden");
+      }
+    }
+
+    function applyLocalFilter() {
+      const kw = (document.getElementById("localSearch").value || "").toLowerCase().trim();
+      if (!kw) {
+        filteredData = rawData;
+      } else {
+        filteredData = rawData.filter(r =>
+          (r.sku || "").toLowerCase().includes(kw) ||
+          (r.prd || "").toLowerCase().includes(kw) ||
+          (r.site || "").toLowerCase().includes(kw)
+        );
+      }
+      currentPage = 1;
+      renderTable();
+    }
+
+    function changePageSize() {
+      const val = document.getElementById("pageSizeSelect").value;
+      pageSize = val === "ALL" ? 0 : parseInt(val, 10);
+      currentPage = 1;
+      renderTable();
+    }
+
+    function prevPage() {
+      if (currentPage > 1) {
+        currentPage--;
+        renderTable();
+      }
+    }
+
+    function nextPage() {
+      const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(filteredData.length / pageSize)) : 1;
+      if (currentPage < totalPages) {
+        currentPage++;
+        renderTable();
+      }
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("tableBody");
+      const totalItems = filteredData.length;
+      document.getElementById("filteredCount").innerText = totalItems.toLocaleString("id-ID");
+      document.getElementById("totalCount").innerText = rawData.length.toLocaleString("id-ID");
+
+      if (totalItems === 0) {
+        document.getElementById("displayedRange").innerText = "0";
+        document.getElementById("pageInfo").innerText = "Halaman 1 / 1";
+        document.getElementById("btnPrevPage").disabled = true;
+        document.getElementById("btnNextPage").disabled = true;
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="10" class="text-center py-12 text-slate-400">
+              <i class="fa-solid fa-inbox text-3xl mb-2 text-slate-300"></i>
+              <p class="text-sm">Tidak ada data summary stock untuk periode dan filter ini.</p>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      let startIdx = 0;
+      let endIdx = totalItems;
+      let totalPages = 1;
+
+      if (pageSize > 0) {
+        totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+        startIdx = (currentPage - 1) * pageSize;
+        endIdx = Math.min(startIdx + pageSize, totalItems);
+      }
+
+      const slice = filteredData.slice(startIdx, endIdx);
+      document.getElementById("displayedRange").innerText = `${(startIdx + 1).toLocaleString("id-ID")}-${endIdx.toLocaleString("id-ID")}`;
+      document.getElementById("pageInfo").innerText = `Halaman ${currentPage} / ${totalPages}`;
+      document.getElementById("btnPrevPage").disabled = currentPage <= 1;
+      document.getElementById("btnNextPage").disabled = currentPage >= totalPages;
+
+      const filterStart = document.getElementById("tglAwal").value;
+      const filterEnd = document.getElementById("tglAkhir").value;
+
+      tbody.innerHTML = slice.map((row, i) => {
+        const rowNum = startIdx + i + 1;
+        const stokInVal = row.stok_in || 0;
+        const stokOutVal = row.stok_out || 0;
+        const stokAkhirClass = (row.stok_akhir != null && row.stok_akhir < 0)
+          ? "text-rose-600 font-extrabold bg-rose-50/40"
+          : "text-blue-700 font-bold bg-blue-50/20";
+
+        const stockCardHref = `/prj-csv/warehouse/stock-card?site=${encodeURIComponent(row.site)}&sku=${encodeURIComponent(row.sku)}&tgl_awal=${encodeURIComponent(filterStart)}&tgl_akhir=${encodeURIComponent(filterEnd)}`;
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2 px-3 text-center text-slate-400 font-mono text-[11px] border-r border-slate-100">${rowNum}</td>
+            <td class="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-slate-600 border-r border-slate-100">${formatDateDisplay(row.tgl_awal)}</td>
+            <td class="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-slate-600 border-r border-slate-100">${formatDateDisplay(row.tgl_akhir)}</td>
+            <td class="py-2 px-3 whitespace-nowrap font-medium text-slate-700 border-r border-slate-100">${escapeHtml(row.site)}</td>
+            <td class="py-2 px-3 whitespace-nowrap font-mono font-semibold border-r border-slate-100">
+              <a href="${stockCardHref}" title="Lihat Stock Card ${escapeAttr(row.sku)}" class="text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1">
+                ${escapeHtml(row.sku)}
+                <i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-60"></i>
+              </a>
+            </td>
+            <td class="py-2 px-3 text-slate-800 border-r border-slate-100">${escapeHtml(row.prd)}</td>
+            <td class="py-2 px-3 text-right font-mono text-slate-700 border-r border-slate-100">${formatQty(row.stok_awal)}</td>
+            <td class="py-2 px-3 text-right font-mono ${stokInVal > 0 ? 'text-emerald-700 font-bold bg-emerald-50/30' : 'text-slate-400'} border-r border-slate-100">${formatQty(row.stok_in)}</td>
+            <td class="py-2 px-3 text-right font-mono ${stokOutVal > 0 ? 'text-rose-700 font-bold bg-rose-50/30' : 'text-slate-400'} border-r border-slate-100">${formatQty(row.stok_out)}</td>
+            <td class="py-2 px-3 text-right font-mono ${stokAkhirClass}">${formatQty(row.stok_akhir)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function formatQty(val) {
+      if (val === null || val === undefined || isNaN(val)) return "-";
+      return Number(val).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+    }
+
+    function formatRupiah(val) {
+      const num = Number(val || 0);
+      return "Rp " + Math.round(num).toLocaleString("id-ID");
+    }
+
+    function formatDateDisplay(ymd) {
+      if (!ymd) return "-";
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const parts = ymd.split("-");
+      if (parts.length !== 3) return ymd;
+      const mIdx = parseInt(parts[1], 10) - 1;
+      return `${parts[2]}-${months[mIdx] || parts[1]}-${parts[0]}`;
+    }
+
+    function exportToExcel() {
+      if (!filteredData || filteredData.length === 0) {
+        alert("Tidak ada data Summary Stock untuk diexport.");
+        return;
+      }
+      const rows = filteredData.map((r, idx) => ({
+        "No": idx + 1,
+        "Tgl Awal": formatDateDisplay(r.tgl_awal),
+        "Tgl Akhir": formatDateDisplay(r.tgl_akhir),
+        "Site": r.site,
+        "SKU": r.sku,
+        "Nama Produk": r.prd,
+        "Stok Awal": r.stok_awal != null ? r.stok_awal : "",
+        "Stok In": r.stok_in != null ? r.stok_in : "",
+        "Stok Out": r.stok_out != null ? r.stok_out : "",
+        "Stok Akhir": r.stok_akhir != null ? r.stok_akhir : ""
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Summary Stock");
+      const area = document.getElementById("areaFilter").value || "ALL";
+      XLSX.writeFile(wb, `Summary_Stock_${area}_${document.getElementById("tglAwal").value}_${document.getElementById("tglAkhir").value}.xlsx`);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/\\/g, "\\\\");
+    }
+  </script>
+</body>
+</html>

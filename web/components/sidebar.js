@@ -143,7 +143,9 @@ class AppSidebar extends HTMLElement {
         {
           title: "WAREHOUSE",
           submenus: [
-            { id: "critical-inventory", label: "Critical Inventory", icon: "fa-boxes-stacked", href: "/prj-csv/warehouse/critical-inventory", menuId: 13 }
+            { id: "critical-inventory", label: "Critical Inventory", icon: "fa-boxes-stacked", href: "/prj-csv/warehouse/critical-inventory", menuId: 13 },
+            { id: "stock-card", label: "Stock Card", icon: "fa-clipboard-list", href: "/prj-csv/warehouse/stock-card" },
+            { id: "summary-stock", label: "Summary Stock", icon: "fa-boxes-packing", href: "/prj-csv/warehouse/summary-stock" }
           ]
         },
         {

@@ -76,6 +76,8 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		pages.StaticFile("/prj-csv/spk-per-cust", "./web/prj-csv/spk-per-cust.html")
 		pages.StaticFile("/prj-csv/spk-per-cust-ho", "./web/prj-ho/spk-per-cust.html")
 		pages.StaticFile("/prj-csv/warehouse/critical-inventory", "./web/prj-ho/critical-inventory.html")
+		pages.StaticFile("/prj-csv/warehouse/stock-card", "./web/prj-csv/warehouse/stock-card.html")
+		pages.StaticFile("/prj-csv/warehouse/summary-stock", "./web/prj-csv/warehouse/summary-stock.html")
 		pages.StaticFile("/prj-csv/ban-storing/data", "./web/prj-csv/ban-storing/data.html")
 		pages.StaticFile("/prj-csv/ban-storing/summary", "./web/prj-csv/ban-storing/summary.html")
 		pages.StaticFile("/prj-csv/ban-storing", "./web/prj-csv/ban-storing/data.html")
@@ -178,6 +180,7 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 	var cronHandler *handler.CronHandler
 	var banStoringHandler *handler.BanStoringHandler
 	var dataStoringHandler *handler.DataStoringHandler
+	var warehouseStockHandler *handler.WarehouseStockHandler
 
 	csvSyncSvc := service.NewCsvSyncService(dbCsv)
 	csvSyncHandler := handler.NewCsvSyncHandler(csvSyncSvc)
@@ -220,6 +223,10 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		dataStoringSvc := service.NewDataStoringService(dataStoringRepo)
 		dataStoringHandler = handler.NewDataStoringHandler(dataStoringSvc)
 
+		warehouseStockRepo := repository.NewWarehouseStockRepository(dbCsv)
+		warehouseStockSvc := service.NewWarehouseStockService(warehouseStockRepo)
+		warehouseStockHandler = handler.NewWarehouseStockHandler(warehouseStockSvc)
+
 		cronSvc := service.NewCronService(dbCsv, csvSyncSvc, solarSyncSvc, stockpileSyncSvc, waBot)
 		cronSvc.Start()
 		cronHandler = handler.NewCronHandler(cronSvc)
@@ -253,6 +260,13 @@ func SetupRouter(dbCsv *gorm.DB, dbHo *gorm.DB, waBot *whatsapp.WhatsAppBot) *gi
 		if warehouseHandler != nil {
 			api.GET("/ho/warehouse/critical-inventory", warehouseHandler.GetCriticalInventory)
 			api.GET("/ho/warehouse/sites", warehouseHandler.GetSites)
+		}
+
+		if warehouseStockHandler != nil {
+			api.GET("/csv/warehouse/sites", warehouseStockHandler.GetSites)
+			api.GET("/csv/warehouse/skus", warehouseStockHandler.SearchSkus)
+			api.GET("/csv/warehouse/stock-card", warehouseStockHandler.GetStockCard)
+			api.GET("/csv/warehouse/summary-stock", warehouseStockHandler.GetSummaryStock)
 		}
 
 		// 2. CSV Dashboard, SPK, and Produksi API
